@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.12.0]
+
+### Added
+- Persistent backup run status in the repository list: new column "Backup status" shows a label
+  (waiting, running, succeeded, failed, aborted, skipped) and the current step (pre-command, database
+  dump, upload, files X/Y, check, snapshots, post-command). The list refreshes itself (every 5 s while
+  a run is active, otherwise every 30 s, paused while the browser tab is hidden) and reloads once when
+  a run finishes, so "Last check" and "Last backup" update without a page reload.
+- New table and read-only entity `muwa_backup_run` (the last 50 finished runs per repository are kept),
+  endpoint `GET /api/_action/muwa/backup/runs/status` and ACL `muwa_backup_run:read` for the viewer role.
+- Manual backups started while another backup is running are queued and show "Waiting for running
+  process"; they start on their own. Scheduled and CLI backups record runs as well (no queueing; a busy
+  lock marks the run as skipped).
+- Runs that were interrupted (worker killed) are detected and marked as aborted; runs waiting longer
+  than 6 hours are marked as skipped.
+
+### Changed
+- Starting a backup for a repository that already has a waiting or running run is rejected with HTTP 409
+  (`MUWA_BACKUP_ALREADY_QUEUED`); the detail page shows a notification.
+- Failed backups are no longer retried by the Messenger: `CreateBackupHandler` does not throw any more.
+- A red restic check now marks the run as `failed` and sends the backupFailed notification; a failed
+  database dump still lets the run succeed but records the error text.
+
 ### [0.11.3]
 
 ### Added

@@ -184,6 +184,19 @@ At the end of every backup run, the repository statistics (total size, total fil
 snapshots count, file system size) are collected and stored. You can see the latest values,
 plus a history of the last 10 collections, in the __Repository Status__-tab.
 
+### Backup run status
+The repository list shows the state of every backup run in the column __Backup status__ (waiting,
+running, succeeded, failed, aborted, skipped) together with the current step. The list updates itself
+while the page is open. If a backup is started while another one is running, it waits and starts
+automatically; starting a backup for a repository that is already waiting or running is rejected.
+Runs interrupted by a killed worker are shown as aborted, and the repository can be started again.
+The last 50 finished runs per repository are kept.
+
+Requirement: the web process and the messenger worker must share the same lock store (`LOCK_DSN`,
+e.g. the default flock store on the same host, or a database store). Interrupted runs are detected by
+checking whether the per-run lock is free. A Redis lock store without TTL is not suitable, because a
+killed worker would leave the lock held and the run would stay "running".
+
 ## Scheduled backups
 Each backup repository can have its own automatic backup schedule. Open the repository in the
 administration and select the __Schedule__-tab. The following options and runtime information are

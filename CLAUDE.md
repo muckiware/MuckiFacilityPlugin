@@ -20,7 +20,7 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 
 | | |
 |---|---|
-| Composer-Paket | `muckiware/facility-plugin`, Version `v0.11.1` |
+| Composer-Paket | `muckiware/facility-plugin`, Version `v0.12.0` |
 | Plugin-Klasse | `MuckiFacilityPlugin\MuckiFacilityPlugin` |
 | Shopware im Projekt | `shopware/core` **v6.7.14.0** (Arbeitsprojekt `sw67`; das Repo liegt ggf. in mehreren Shops) |
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
@@ -275,6 +275,7 @@ Alle Tabellen kommen aus `src/Migration/`, DAL-Registrierung per `shopware.entit
 | `muwa_database_connection` | Eigene Datenbankverbindung fuer das DB-Backup (`name`, `type`, `host`, `port`, `database_name`, `username`, `password`, `password_source`, `dump_options`, `custom_fields`), Migrationen `Migration1794470400`, `Migration1794916800` (`dump_options`) | 1:n Backup-Repositories |
 | `muwa_s3_connection` | S3-Verbindung (`name`, `provider` aws/minio/ceph/other, `endpoint`, `region`, `access_key_id`, `secret_access_key`, `secret_source`, `custom_fields`), Migration `Migration1794830400` | 1:n Backup-Repositories (`ON DELETE RESTRICT`) |
 | `muwa_backup_repository_uploads` | Historie der Spiegel-Laeufe (`status`, `trigger_source`, `bucket`, `prefix`, `s3_connection_name`, Zeiten, `files_uploaded/deleted/unchanged`, `bytes_uploaded`, `message`) | n:1 Repository (`ON DELETE CASCADE`) |
+| `muwa_backup_run` | Persistenter Laufstatus je Backup-Lauf (`trigger_source` manual/schedule/cli, `status` waiting/running/succeeded/failed/aborted/skipped, `step`, `step_detail`, `error`, Zeiten), `Migration1795860000`. Schreibgeschuetzte Entity: alle Felder `WriteProtected(SYSTEM_SCOPE)`, geschrieben nur ueber `BackupRun\BackupRunTracker` (DBAL). Wird beim Deinstallieren vor `muwa_backup_repository` gedroppt | n:1 Repository, OneToMany `backupRuns` mit `CascadeDelete` |
 | `muwa_backup_repository.mirror_s3_connection_id` / `mirror_s3_bucket` / `mirror_s3_prefix` | Spiegelziel je Repository, NULL = keine Spiegelung | n:1 S3-Verbindung |
 
 `repository_password` traegt `removeFlag(ApiAware::class)` — das Passwort darf nie ueber die
@@ -301,7 +302,8 @@ Registrierung per Attribut, eingelesen ueber `Resources/config/routes.xml`.
 
 | Route | Controller | Admin-Aufrufer |
 |---|---|---|
-| `POST /api/_action/muwa/backup/process` | `BackupController` | Detail-Seite, Button "Start backup" |
+| `POST /api/_action/muwa/backup/process` | `BackupController` | Detail-Seite, Button "Start backup"; heilt zuerst haengende Laeufe, antwortet mit HTTP 409 `MUWA_BACKUP_ALREADY_QUEUED`, wenn fuer das Repository schon ein Lauf `waiting`/`running` ist, sonst reiht er einen manuellen Lauf ein |
+| `GET /api/_action/muwa/backup/runs/status` | `BackupRunController` | Repository-Liste (Spalte "Backup-Status", Polling), ACL `muwa_backup_repository:read` |
 | `POST /api/_action/muwa/backup/repository/init` | `InitBackupRepositoryController` | Create-Seite |
 | `POST /api/_action/muwa/restore/process` | `RestoreSnapshotController` | Detail-Seite, Snapshot-Tab |
 | `POST /api/_action/muwa/manage/snapshots` | `ManageController::getSnapshots` | — |
@@ -323,7 +325,7 @@ Registrierung per Attribut, eingelesen ueber `Resources/config/routes.xml`.
 | `POST /api/_action/muwa/backup/repository/path-suggestions` | `TakeoverBackupRepositoryController::pathSuggestions` | Detail-Seite, Tab Konfiguration (Pfad-Vorschlaege), ACL `muwa_backup_repository:update` |
 | `POST /api/_action/muwa/backup/schedule/preview` | `ScheduleController::preview` | Detail-Seite, Tab Zeitplan (Live-Vorschau beim Tippen, debounced), ACL `muwa_backup_repository:read`; liefert `{nextRuns: [...]}` mit `ScheduleController::PREVIEW_RUN_COUNT` (5) Terminen in UTC (ISO 8601) ueber `ScheduleCalculator::nextRuns()` — dieselbe Berechnung wie der Scheduler, keine eigene Cron-Logik im Admin; ungueltiger Ausdruck/Zeitzone 400; speichert nichts |
 
-Die Rolle `muwa_backup_repository.viewer` enthaelt auch `muwa_backup_repository_uploads:read` (Upload-Historie,
+Die Rolle `muwa_backup_repository.viewer` enthaelt auch `muwa_backup_run:read` (Laufstatus-Spalte) und `muwa_backup_repository_uploads:read` (Upload-Historie,
 S3-Dashboard-Widget) und `muwa_s3_connection:read`.
 
 Die Rollen fuer `muwa_database_connection:*` (read/update/create/delete) haengen in den bestehenden
@@ -376,6 +378,15 @@ Alle Commands sind in `services.xml` mit `console.command` registriert, nicht pe
 implementieren `AsyncMessageInterface`. Handler: `CreateBackupHandler`, `RestoreSnapshotHandler`
 (beide `#[AsMessageHandler]` **und** zusaetzlich per `messenger.message_handler`-Tag in
 `services.xml` — doppelte Registrierung).
+
+`CreateBackupMessage` traegt zusaetzlich `?string $runId` (Id des `muwa_backup_run`; nie ein Passwort).
+`CreateBackupHandler` **wirft nie mehr** — damit gibt es keine Messenger-Retries fuer fehlgeschlagene
+Backups; Fehler stehen im Lauf (`failed`, roter restic-Check) bzw. als Benachrichtigung. Ist der globale
+Backup-Lock belegt, wird dieselbe Message mit `DelayStamp` 30 s erneut dispatcht (Schritt
+`waiting_for_lock`). Alte Messages ohne `runId` bekommen einen manuellen Lauf. Schedule und CLI legen
+eigene Laeufe an (`schedule`/`cli`), reihen nicht ein; belegter Lock → Lauf `skipped`. Haengende Laeufe
+heilt `BackupRunTracker::heal()` (running + freier Run-Lock `mucki-facility.backup.run.<runId>` →
+`aborted`; waiting > 6 h → `skipped`).
 
 Passwoerter werden **nicht** in die Message serialisiert: der Handler laedt das Repository frisch
 und setzt das Passwort erst dann (`setRepositoryPassword()`). Dieses Muster beibehalten.
