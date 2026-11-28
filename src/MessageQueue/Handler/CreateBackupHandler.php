@@ -17,6 +17,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\MessageQueue\Message\CreateBackupMessage;
@@ -55,6 +56,11 @@ final class CreateBackupHandler
         // old serialized messages may carry an uninitialized property
         $runId = $message->runId ?? null;
         if (null === $runId) {
+            // legacy messages came from the admin start button
+            $runId = $this->runTracker->create($message->repositoryId, BackupRunSource::MANUAL);
+        }
+        if (null === $runId) {
+            $this->logger->warning('Backup run tracking unavailable, running untracked.', PluginDefaults::DEFAULT_LOGGER_CONFIG);
             $this->execute($message, null);
 
             return;
@@ -91,9 +97,7 @@ final class CreateBackupHandler
     private function execute(CreateBackupMessage $message, ?string $runId): void
     {
         try {
-            null === $runId
-                ? $this->execution->execute($message->repositoryId)
-                : $this->execution->execute($message->repositoryId, $runId);
+            $this->executeBackup($message->repositoryId, $runId);
         } catch (BackupAlreadyRunningException) {
             $this->requeue($message, $runId);
         } catch (BackupRepositoryInactiveException) {
@@ -106,12 +110,27 @@ final class CreateBackupHandler
         }
     }
 
+    private function executeBackup(string $repositoryId, ?string $runId): void
+    {
+        if (null === $runId) {
+            $this->execution->execute($repositoryId);
+
+            return;
+        }
+        $this->execution->execute($repositoryId, $runId);
+    }
+
     private function requeue(CreateBackupMessage $message, ?string $runId): void
     {
         if (null === $runId) {
+            $this->logger->warning('Untracked backup dropped, lock is busy.', PluginDefaults::DEFAULT_LOGGER_CONFIG);
+
             return;
         }
         $this->runTracker->markWaitingForLock($runId);
+        if (($message->runId ?? null) !== $runId) {
+            $message = new CreateBackupMessage($message->repositoryId, $runId);
+        }
         $this->messageBus->dispatch($message, [new DelayStamp(BackupRunTracker::REQUEUE_DELAY_MS)]);
     }
 }

@@ -3,6 +3,7 @@ namespace MuckiFacilityPlugin\tests\Schedule;
 
 use MuckiFacilityPlugin\BackupRun\BackupRunState;
 use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\MessageQueue\Handler\CreateBackupHandler;
 use MuckiFacilityPlugin\MessageQueue\Message\CreateBackupMessage;
@@ -125,16 +126,45 @@ final class CreateBackupHandlerTest extends TestCase
         );
     }
 
-    public function testLegacyMessageWithoutRunIdStillExecutes(): void
+    private function legacyMessage(): CreateBackupMessage
     {
         $reflection = new \ReflectionClass(CreateBackupMessage::class);
         $message = $reflection->newInstanceWithoutConstructor();
         $reflection->getProperty('repositoryId')->setValue($message, 'bb');
 
+        return $message;
+    }
+
+    public function testLegacyMessageGetsManualRunAndExecutes(): void
+    {
+        $this->tracker->expects(self::once())->method('create')->with('bb', BackupRunSource::MANUAL)->willReturn('run9');
+        $this->tracker->method('findRun')->willReturn($this->state(BackupRunStatus::WAITING));
+        $this->execution->expects(self::once())->method('execute')->with('bb', 'run9');
+
+        $this->handler()($this->legacyMessage());
+    }
+
+    public function testLegacyMessageWithBusyLockRequeuesMessageWithCreatedRunId(): void
+    {
+        $this->tracker->method('create')->willReturn('run9');
+        $this->tracker->method('findRun')->willReturn($this->state(BackupRunStatus::WAITING));
+        $this->execution->method('execute')->willThrowException(new BackupAlreadyRunningException());
+        $this->tracker->expects(self::once())->method('markWaitingForLock')->with('run9');
+        $this->bus->expects(self::once())->method('dispatch')->with(
+            self::callback(static fn (CreateBackupMessage $m): bool => 'bb' === $m->repositoryId && 'run9' === $m->runId),
+            self::callback(static fn (array $stamps): bool => $stamps[0] instanceof DelayStamp && 30000 === $stamps[0]->getDelay())
+        )->willReturn(new Envelope($this->legacyMessage()));
+
+        $this->handler()($this->legacyMessage());
+    }
+
+    public function testLegacyMessageWithoutTrackingExecutesUntracked(): void
+    {
+        $this->tracker->method('create')->willReturn(null);
         $this->tracker->expects(self::never())->method('findRun');
         $this->execution->expects(self::once())->method('execute')->with('bb');
 
-        $this->handler()($message);
+        $this->handler()($this->legacyMessage());
     }
 
     public function testMessageWithoutRunIdStillExecutes(): void
