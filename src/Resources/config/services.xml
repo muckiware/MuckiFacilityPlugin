@@ -9,6 +9,7 @@
         <service id="MuckiFacilityPlugin\Controller\BackupController" public="true">
             <argument type="service" id="messenger.default_bus"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>

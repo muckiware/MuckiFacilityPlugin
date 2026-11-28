@@ -149,6 +149,7 @@
       "durationHours": "{value} h"
     },
     "create": {
+      "backupAlreadyQueued": "A backup of this repository is already waiting or running.",
       "errorTitle": "Storage problem occurred",
       "createButtonLabel": "Create new Repository",
       "error-message": "An error has occurred",

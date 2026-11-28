@@ -43,6 +43,7 @@
             <file>tests/Administration/S3MirrorDashboardWidgetAdministrationTest.php</file>
             <file>tests/Administration/BackupDurationAdministrationTest.php</file>
             <file>tests/Administration/NextScheduledBackupAdministrationTest.php</file>
+            <file>tests/Administration/BackupRunStatusAdministrationTest.php</file>
             <file>tests/Administration/ByteSizeAdministrationTest.php</file>
             <file>tests/Administration/LongTextAdministrationTest.php</file>
             <file>tests/Services/Crypto/SecretCipherTest.php</file>

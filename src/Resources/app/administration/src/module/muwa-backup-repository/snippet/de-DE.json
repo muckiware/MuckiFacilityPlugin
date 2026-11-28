@@ -149,6 +149,7 @@
       "durationHours": "{value} Std."
     },
     "create": {
+      "backupAlreadyQueued": "Für dieses Repository wartet oder läuft bereits ein Backup.",
       "errorTitle": "Speicherproblem aufgetreten",
       "createButtonLabel": "Neues Repository erstellen",
       "error-message": "Ein Fehler ist aufgetreten",
