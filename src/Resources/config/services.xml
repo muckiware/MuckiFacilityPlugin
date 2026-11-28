@@ -503,6 +503,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Backup"/>
             <argument type="service" id="lock.factory"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\AdminNotification"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Schedule\DueScheduleDispatcher">
             <argument type="service" id="Doctrine\DBAL\Connection"/>

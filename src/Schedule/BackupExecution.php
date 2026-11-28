@@ -15,30 +15,77 @@ use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\Lock\LockFactory;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
+use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 use MuckiFacilityPlugin\Schedule\Exception\BackupRepositoryInactiveException;
 use MuckiFacilityPlugin\Services\Backup;
 use MuckiFacilityPlugin\Services\AdminNotification;
+use MuckiFacilityPlugin\Services\Mirror\ErrorSanitizer;
 
 class BackupExecution
 {
     public function __construct(
         private readonly Backup $backup,
         private readonly LockFactory $lockFactory,
-        private readonly AdminNotification $adminNotification
+        private readonly AdminNotification $adminNotification,
+        private readonly BackupRunTracker $tracker
     ) {}
 
-    public function execute(string $repositoryId): void
+    public function execute(string $repositoryId, ?string $runId = null): void
     {
+        $runId ??= $this->tracker->create($repositoryId, BackupRunSource::CLI);
+
         $lock = $this->lockFactory->createLock('mucki-facility.backup', null);
         if (!$lock->acquire(false)) {
+            // the run stays waiting, the caller decides whether to requeue
             throw new BackupAlreadyRunningException();
         }
 
+        try {
+            if ($runId !== null) {
+                $this->tracker->start($runId);
+            }
+            $this->executeTracked($repositoryId, $runId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Reports an expired wait to the user, never throws.
+     */
+    public function notifyWaitExpired(string $repositoryId): void
+    {
+        try {
+            try {
+                $name = $this->backup->prepareCreateBackup($repositoryId)->getName();
+            } catch (\Throwable) {
+                $name = $repositoryId;
+            }
+            $this->notify(
+                'error',
+                'muwa-backup-repository.notification.backupFailed',
+                ['name' => $name, 'error' => BackupRunTracker::WAIT_EXPIRED_ERROR],
+                Context::createDefaultContext()
+            );
+        } catch (\Throwable) {
+            // a failing notification must not break the queue handler
+        }
+    }
+
+    private function executeTracked(string $repositoryId, ?string $runId): void
+    {
         $context = Context::createDefaultContext();
+        $status = BackupRunStatus::FAILED;
+        $error = null;
+        $password = null;
 
         try {
             $settings = $this->backup->prepareCreateBackup($repositoryId);
+            $password = $this->passwordOf($settings);
             // every backup path (administration, CLI, schedule) runs through here, an inactive repository never backs up
             if (!$settings->isActive()) {
                 throw new BackupRepositoryInactiveException();
@@ -50,21 +97,25 @@ class BackupExecution
                 $context
             );
 
-            try {
-                $this->backup->createBackup($settings, false);
-            } catch (\Throwable $exception) {
+            $this->runBackup($settings, $context);
+
+            $checkFailure = $this->backup->getCheckFailure();
+            if ($checkFailure !== null) {
+                $error = $checkFailure;
                 $this->notify(
                     'error',
                     'muwa-backup-repository.notification.backupFailed',
-                    ['name' => $settings->getName(), 'error' => $exception->getMessage()],
+                    ['name' => $settings->getName(), 'error' => $checkFailure],
                     $context
                 );
-                throw $exception;
+                return;
             }
 
+            $status = BackupRunStatus::SUCCEEDED;
             $dumpFailure = $this->backup->getDumpFailure();
             if ($dumpFailure !== null) {
                 // the backup went on without (complete) database, never report that as plain success
+                $error = $dumpFailure;
                 $this->notify(
                     'warning',
                     'muwa-backup-repository.notification.backupDumpFailed',
@@ -80,9 +131,45 @@ class BackupExecution
                 ['name' => $settings->getName()],
                 $context
             );
+        } catch (BackupRepositoryInactiveException $exception) {
+            $status = BackupRunStatus::SKIPPED;
+            $error = DueScheduleDispatcher::INACTIVE_REPOSITORY_ERROR;
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $status = BackupRunStatus::FAILED;
+            $error = ErrorSanitizer::sanitize($exception, ...($password === null ? [] : [$password]));
+            throw $exception;
         } finally {
-            $lock->release();
+            if ($runId !== null) {
+                $this->tracker->finish($runId, $status, $error);
+            }
         }
+    }
+
+    private function runBackup(BackupRepositorySettings $settings, Context $context): void
+    {
+        try {
+            $this->backup->createBackup($settings, false);
+        } catch (\Throwable $exception) {
+            $this->notify(
+                'error',
+                'muwa-backup-repository.notification.backupFailed',
+                ['name' => $settings->getName(), 'error' => $exception->getMessage()],
+                $context
+            );
+            throw $exception;
+        }
+    }
+
+    private function passwordOf(BackupRepositorySettings $settings): ?string
+    {
+        try {
+            $password = $settings->getRepositoryPassword();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $password === '' ? null : $password;
     }
 
     /**

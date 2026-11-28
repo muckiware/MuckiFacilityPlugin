@@ -1,7 +1,11 @@
 <?php declare(strict_types=1);
 namespace MuckiFacilityPlugin\tests\Schedule;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Schedule\BackupExecution;
+use MuckiFacilityPlugin\Schedule\DueScheduleDispatcher;
 use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 use MuckiFacilityPlugin\Schedule\Exception\BackupRepositoryInactiveException;
 use MuckiFacilityPlugin\Services\AdminNotification;
@@ -36,7 +40,7 @@ final class BackupExecutionTest extends TestCase
                 $notifications[] = $data;
             });
 
-        (new BackupExecution($backup, $lockFactory, $notificationService))->execute('repository-id');
+        (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
 
         self::assertCount(2, $notifications);
         self::assertSame('success', $notifications[0]['status']);
@@ -80,7 +84,7 @@ final class BackupExecutionTest extends TestCase
                 $notifications[] = $data;
             });
 
-        (new BackupExecution($backup, $lockFactory, $notificationService))->execute('repository-id');
+        (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
 
         self::assertCount(2, $notifications);
         self::assertSame('warning', $notifications[1]['status']);
@@ -105,7 +109,7 @@ final class BackupExecutionTest extends TestCase
         $notificationService->expects(self::never())->method('createNotification');
 
         $this->expectException(BackupAlreadyRunningException::class);
-        (new BackupExecution($backup, $lockFactory, $notificationService))->execute('repository-id');
+        (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
     }
 
     public function testFailureIsObservableAndAlwaysReleasesGlobalLock(): void
@@ -132,7 +136,7 @@ final class BackupExecutionTest extends TestCase
             });
 
         try {
-            (new BackupExecution($backup, $lockFactory, $notificationService))->execute('repository-id');
+            (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
             self::fail('The backup exception was not rethrown.');
         } catch (\RuntimeException $exception) {
             self::assertSame('failed', $exception->getMessage());
@@ -172,7 +176,222 @@ final class BackupExecutionTest extends TestCase
         $notificationService->expects(self::never())->method('createNotification');
 
         $this->expectException(BackupRepositoryInactiveException::class);
-        (new BackupExecution($backup, $lockFactory, $notificationService))->execute('repository-id');
+        (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
+    }
+
+    private function settings(bool $active = true, ?string $password = null): \MuckiFacilityPlugin\Entity\BackupRepositorySettings
+    {
+        $settings = new \MuckiFacilityPlugin\Entity\BackupRepositorySettings();
+        $settings->setName('Daily backup');
+        $settings->setActive($active);
+        if ($password !== null) {
+            $settings->setRepositoryPassword($password);
+        }
+
+        return $settings;
+    }
+
+    private function lockFactory(bool $acquired = true): LockFactory
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn($acquired);
+        $lockFactory = $this->createMock(LockFactory::class);
+        $lockFactory->method('createLock')->willReturn($lock);
+
+        return $lockFactory;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $notifications
+     */
+    private function notifier(array &$notifications): AdminNotification
+    {
+        $service = $this->createMock(AdminNotification::class);
+        $service->method('createNotification')
+            ->willReturnCallback(static function (array $data, Context $context) use (&$notifications): void {
+                $notifications[] = $data;
+            });
+
+        return $service;
+    }
+
+    public function testSuccessfulRunIsStartedAndFinishedAsSucceeded(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('start')->with('run-id');
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SUCCEEDED, null);
+        $tracker->expects(self::never())->method('create');
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testRunWithoutRunIdCreatesCliRun(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('create')->with('repository-id', BackupRunSource::CLI)->willReturn('new-run');
+        $tracker->expects(self::once())->method('start')->with('new-run');
+        $tracker->expects(self::once())->method('finish')->with('new-run', BackupRunStatus::SUCCEEDED, null);
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id');
+    }
+
+    public function testBusyGlobalLockLeavesRunWaiting(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::never())->method('start');
+        $tracker->expects(self::never())->method('finish');
+        $n = [];
+
+        $this->expectException(BackupAlreadyRunningException::class);
+        (new BackupExecution($backup, $this->lockFactory(false), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testFailedBackupIsFinishedWithSanitizedError(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings(true, 'secret123'));
+        $backup->method('createBackup')->willThrowException(new \RuntimeException('pw secret123 bad'));
+        $captured = null;
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->willReturnCallback(
+            function (string $id, BackupRunStatus $status, ?string $error) use (&$captured): void {
+                $captured = [$id, $status, $error];
+            }
+        );
+        $n = [];
+
+        try {
+            (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+            self::fail('The backup exception was not rethrown.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('pw secret123 bad', $e->getMessage());
+        }
+
+        self::assertSame('run-id', $captured[0]);
+        self::assertSame(BackupRunStatus::FAILED, $captured[1]);
+        self::assertStringNotContainsString('secret123', (string) $captured[2]);
+        self::assertStringContainsString('bad', (string) $captured[2]);
+    }
+
+    public function testFailureBeforeSettingsAreLoadedIsFinishedAsFailed(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willThrowException(new \RuntimeException('not found'));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::FAILED, self::stringContains('not found'));
+        $n = [];
+
+        $this->expectException(\RuntimeException::class);
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testSettingsWithoutPasswordDoNotBreakSanitizing(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('createBackup')->willThrowException(new \RuntimeException('boom'));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::FAILED, self::stringContains('boom'));
+        $n = [];
+
+        $this->expectException(\RuntimeException::class);
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testRedCheckFinishesRunAsFailedAndNotifiesFailure(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getCheckFailure')->willReturn('check failed: x');
+        $backup->method('getDumpFailure')->willReturn('dump also failed');
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::FAILED, 'check failed: x');
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+
+        self::assertCount(2, $n);
+        $message = json_decode($n[1]['message'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('error', $n[1]['status']);
+        self::assertSame('muwa-backup-repository.notification.backupFailed', $message['snippet']);
+        self::assertSame('check failed: x', $message['parameters']['error']);
+    }
+
+    public function testDumpFailureFinishesRunAsSucceededWithError(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getDumpFailure')->willReturn('database dump failed: boom');
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SUCCEEDED, 'database dump failed: boom');
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testInactiveRepositoryFinishesRunAsSkipped(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings(false));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')
+            ->with('run-id', BackupRunStatus::SKIPPED, DueScheduleDispatcher::INACTIVE_REPOSITORY_ERROR);
+        $n = [];
+
+        $this->expectException(BackupRepositoryInactiveException::class);
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+    }
+
+    public function testFailedRunCreationStillRunsBackupUntracked(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->expects(self::once())->method('createBackup');
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('create')->willReturn(null);
+        $tracker->expects(self::never())->method('start');
+        $tracker->expects(self::never())->method('finish');
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id');
+    }
+
+    public function testNotifyWaitExpiredReportsFailureWithName(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $this->createMock(BackupRunTracker::class)))
+            ->notifyWaitExpired('repository-id');
+
+        self::assertCount(1, $n);
+        self::assertSame('error', $n[0]['status']);
+        self::assertSame([
+            'source' => 'mucki-facility',
+            'snippet' => 'muwa-backup-repository.notification.backupFailed',
+            'parameters' => ['name' => 'Daily backup', 'error' => BackupRunTracker::WAIT_EXPIRED_ERROR],
+        ], json_decode($n[0]['message'], true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function testNotifyWaitExpiredFallsBackToRepositoryIdAndNeverThrows(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willThrowException(new \RuntimeException('gone'));
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $this->createMock(BackupRunTracker::class)))
+            ->notifyWaitExpired('repository-id');
+
+        $message = json_decode($n[0]['message'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('repository-id', $message['parameters']['name']);
     }
 
     public function testRepositoryWithoutActiveFlagCountsAsInactive(): void
