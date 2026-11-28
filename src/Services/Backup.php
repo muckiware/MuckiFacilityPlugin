@@ -18,6 +18,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunStep;
 use MuckiFacilityPlugin\Core\CheckStatus;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Events\AfterBackupCheckedEvent;
@@ -101,7 +103,8 @@ class Backup
         protected ServicesCliOutput $servicesCliOutput,
         protected RepositoryStats $repositoryStats,
         protected EventDispatcherInterface $eventDispatcher,
-        protected MessageBusInterface $messageBus
+        protected MessageBusInterface $messageBus,
+        protected ?BackupRunTracker $runTracker = null
     )
     {
         $this->backupException = new \Exception();
@@ -194,11 +197,14 @@ class Backup
             //$createBackup->getBackupPaths() has been overwritten by runDatabaseBackup(),
             //so the originally configured file paths have to be checked instead.
             if(!empty($cachePaths)) {
+                $this->runTracker?->step(BackupRunStep::FILES, 0, count($cachePaths));
                 $this->runFilesBackup($createBackup, $cachePaths, $isJsonOutput);
             }
 
+            $this->runTracker?->step(BackupRunStep::CHECK);
             $checkId = $this->createCheckItem($createBackup);
             try {
+                $this->runTracker?->step(BackupRunStep::SNAPSHOTS);
                 $this->manageService->saveSnapshots($backupRepositoryId);
                 $statsId = $this->repositoryStats->collectAndSaveForBackup($backupRepositoryId);
             } finally {
@@ -349,10 +355,12 @@ class Backup
         // a plain text dump with customer data on disk until the next run
         try {
             //create database dump
+            $this->runTracker?->step(BackupRunStep::DB_DUMP);
             $this->startBackupRunner($createBackup, $isJsonOutput);
 
             //write dump into backup repository
             $createBackup->setBackupType(BackupTypes::FILES->value);
+            $this->runTracker?->step(BackupRunStep::DB_UPLOAD);
             $this->startBackupRunner($createBackup, $isJsonOutput);
         } finally {
             if(!$this->pluginHelper->deleteDirectory($dbDumpPath)) {

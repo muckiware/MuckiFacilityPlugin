@@ -15,6 +15,10 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 use MuckiFacilityPlugin\Backup\Files\FilesRunner;
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Entity\BackupPathEntity;
+use MuckiRestic\Entity\Result\ResultEntity;
+use MuckiRestic\Library\Backup as ResticBackup;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
@@ -113,5 +117,55 @@ class FilesRunnerTest extends TestCase
         $backupClient = $this->createFilesRunner($createBackup, $settings)->prepareBackupClient();
 
         static::assertNull($backupClient->getProcessTimeout());
+    }
+
+    public function testReportsPathProgressPerPath(): void
+    {
+        $paths = [];
+        foreach (['/a', '/b', '/c'] as $position => $path) {
+            $entity = new BackupPathEntity();
+            $entity->setBackupPath($path);
+            $entity->setPosition($position);
+            $entity->setCompress(false);
+            $paths[] = $entity;
+        }
+        $createBackup = new BackupRepositorySettings();
+        $createBackup->setBackupPaths($paths);
+
+        $client = $this->createMock(ResticBackup::class);
+        $client->method('createBackup')->willReturnCallback(static function (): ResultEntity {
+            $result = new ResultEntity();
+            $result->setOutput('ok');
+
+            return $result;
+        });
+
+        $calls = [];
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('pathProgress')->willReturnCallback(static function (int $current, int $total) use (&$calls): void {
+            $calls[] = [$current, $total];
+        });
+
+        $runner = new class(
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(PluginSettings::class),
+            $createBackup,
+            $this->createMock(ServicesCliOutput::class),
+            $tracker,
+            $client
+        ) extends FilesRunner {
+            public function __construct($l, $s, $c, $o, $t, private ResticBackup $client)
+            {
+                parent::__construct($l, $s, $c, $o, $t);
+            }
+
+            public function prepareBackupClient(bool $isJsonOutput = true): ResticBackup
+            {
+                return $this->client;
+            }
+        };
+        $runner->createBackupData();
+
+        static::assertSame([[1, 3], [2, 3], [3, 3]], $calls);
     }
 }

@@ -13,6 +13,7 @@ namespace MuckiFacilityPlugin\Backup;
 
 use Psr\Log\LoggerInterface;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Backup\Database\CompleteFileRunner;
@@ -33,7 +34,8 @@ class BackupRunnerFactory
         protected LoggerInterface $logger,
         protected SettingsInterface $settings,
         protected ServicesCliOutput $servicesCliOutput,
-        protected DatabaseConnectionResolver $connectionResolver
+        protected DatabaseConnectionResolver $connectionResolver,
+        protected ?BackupRunTracker $runTracker = null
     ) {}
 
     /**
@@ -70,7 +72,8 @@ class BackupRunnerFactory
                     $this->logger,
                     $this->settings,
                     $createBackup,
-                    $this->servicesCliOutput
+                    $this->servicesCliOutput,
+                    $this->runTracker
                 );
                 break;
 

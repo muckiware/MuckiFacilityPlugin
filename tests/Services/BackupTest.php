@@ -384,7 +384,7 @@ class BackupTest extends TestCase
                 $sequence[] = [$type, $command, $failOnError];
             });
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new BackupCommandSubscriber($executor));
+        $dispatcher->addSubscriber(new BackupCommandSubscriber($executor, $this->createMock(\MuckiFacilityPlugin\BackupRun\BackupRunTracker::class)));
 
         $manageService = $this->createMock(ManageService::class);
         $manageService->method('saveSnapshots')->willReturnCallback(static function () use (&$sequence): void {

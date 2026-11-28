@@ -18,6 +18,7 @@ use Symfony\Component\Console\Helper\ProgressBar;
 use MuckiRestic\Library\Backup;
 use MuckiRestic\Entity\Result\ResultEntity;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
@@ -46,7 +47,8 @@ class FilesRunner implements BackupInterface
         protected LoggerInterface $logger,
         protected PluginSettings $pluginSettings,
         protected BackupRepositorySettings $createBackup,
-        protected ServicesCliOutput $servicesCliOutput
+        protected ServicesCliOutput $servicesCliOutput,
+        protected ?BackupRunTracker $runTracker = null
     ) {}
 
     /**
@@ -88,7 +90,7 @@ class FilesRunner implements BackupInterface
             }
 
             /** @var BackupPathEntity $backupPath */
-            foreach ($this->createBackup->getBackupPaths() as $backupPath) {
+            foreach ($this->createBackup->getBackupPaths() as $index => $backupPath) {
 
                 $this->setProgressStatus($progress, $progressBar);
 
@@ -96,6 +98,8 @@ class FilesRunner implements BackupInterface
                 if($backupPath->isCompress()) {
                     $backupClient->setCompress(true);
                 }
+
+                $this->runTracker?->pathProgress($index + 1, $totalCounter);
 
                 $createBackup = $backupClient->createBackup();
                 $this->addBackupResult($createBackup);
