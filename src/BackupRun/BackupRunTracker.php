@@ -36,6 +36,7 @@ class BackupRunTracker
     public const ERROR_MAX_LENGTH = 1024;
     public const ERROR_PREVIEW_LENGTH = 300;
     public const WAIT_EXPIRED_ERROR = 'Maximum waiting time exceeded.';
+    public const ABORTED_ERROR = 'Backup process ended unexpectedly.';
 
     private ?string $activeRunId = null;
     private ?SharedLockInterface $runLock = null;
@@ -164,6 +165,121 @@ class BackupRunTracker
             BackupRunStatus::from((string) $row['status']),
             $row['error'] === null ? null : (string) $row['error'],
             new \DateTimeImmutable((string) ($row['queued_at'] ?? $row['created_at']), new \DateTimeZone('UTC'))
+        );
+    }
+
+    /**
+     * Self-healing: running runs whose run lock is free are aborted, long-waiting runs are skipped. Never throws.
+     */
+    public function heal(): void
+    {
+        try {
+            $this->abortDeadRuns();
+        } catch (\Throwable $e) {
+            $this->logFailure('heal.abort', $e);
+        }
+        try {
+            $this->skipExpiredWaitingRuns();
+        } catch (\Throwable $e) {
+            $this->logFailure('heal.expire', $e);
+        }
+    }
+
+    /**
+     * Latest run per repository: the active one, otherwise the most recently created.
+     *
+     * @return array<string, array{id:string,status:string,step:?string,stepCurrent:?int,stepTotal:?int,queuedAt:?string,startedAt:?string,finishedAt:?string,error:?string}>
+     */
+    public function statusMap(): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            "SELECT LOWER(HEX(`backup_repository_id`)) AS `repository_id`, LOWER(HEX(`id`)) AS `id`, `status`, `step`,
+                    `step_current`, `step_total`, `queued_at`, `started_at`, `finished_at`, `error`
+             FROM (
+                 SELECT r.*, ROW_NUMBER() OVER (
+                     PARTITION BY `backup_repository_id`
+                     ORDER BY (`status` IN ('waiting','running')) DESC, `created_at` DESC
+                 ) AS `rn`
+                 FROM `muwa_backup_run` r
+             ) `ranked`
+             WHERE `rn` = 1"
+        );
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['repository_id']] = [
+                'id' => (string) $row['id'],
+                'status' => (string) $row['status'],
+                'step' => $row['step'] === null ? null : (string) $row['step'],
+                'stepCurrent' => $row['step_current'] === null ? null : (int) $row['step_current'],
+                'stepTotal' => $row['step_total'] === null ? null : (int) $row['step_total'],
+                'queuedAt' => $this->toIso($row['queued_at']),
+                'startedAt' => $this->toIso($row['started_at']),
+                'finishedAt' => $this->toIso($row['finished_at']),
+                'error' => $row['error'] === null ? null : mb_substr((string) $row['error'], 0, self::ERROR_PREVIEW_LENGTH),
+            ];
+        }
+
+        return $map;
+    }
+
+    private function toIso(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (new \DateTimeImmutable((string) $value, new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.vP');
+    }
+
+    private function abortDeadRuns(): void
+    {
+        $ids = $this->connection->fetchFirstColumn("SELECT LOWER(HEX(`id`)) FROM `muwa_backup_run` WHERE `status` = 'running'");
+        foreach ($ids as $id) {
+            $runId = (string) $id;
+            if ($runId === $this->activeRunId) {
+                continue;
+            }
+            try {
+                if (!$this->isRunLockFree($runId)) {
+                    continue;
+                }
+                $this->update(
+                    $runId,
+                    '`status` = :status, `error` = :error, `finished_at` = :now',
+                    ['status' => BackupRunStatus::ABORTED->value, 'error' => self::ABORTED_ERROR],
+                    "AND `status` = 'running'"
+                );
+            } catch (\Throwable $e) {
+                $this->logFailure('heal.abortRun', $e);
+            }
+        }
+    }
+
+    private function isRunLockFree(string $runId): bool
+    {
+        $lock = $this->lockFactory->createLock(self::RUN_LOCK_PREFIX . $runId, null);
+        if (!$lock->acquire(false)) {
+            return false;
+        }
+        $lock->release();
+
+        return true;
+    }
+
+    private function skipExpiredWaitingRuns(): void
+    {
+        $limit = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->modify('-' . self::MAX_WAIT_SECONDS . ' seconds')->format('Y-m-d H:i:s.v');
+        $this->connection->executeStatement(
+            "UPDATE `muwa_backup_run` SET `status` = :status, `error` = :error, `finished_at` = :now, `updated_at` = :now
+             WHERE `status` = 'waiting' AND COALESCE(`queued_at`, `created_at`) < :limit",
+            [
+                'status' => BackupRunStatus::SKIPPED->value,
+                'error' => self::WAIT_EXPIRED_ERROR,
+                'now' => $this->now(),
+                'limit' => $limit,
+            ]
         );
     }
 

@@ -92,6 +92,7 @@
             <directory>tests/Schedule</directory>
             <file>tests/BackupRun/BackupRunSchemaTest.php</file>
             <file>tests/BackupRun/BackupRunTrackerTest.php</file>
+            <file>tests/BackupRun/BackupRunTrackerHealTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
