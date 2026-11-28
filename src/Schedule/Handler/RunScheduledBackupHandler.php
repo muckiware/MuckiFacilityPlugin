@@ -13,6 +13,9 @@ namespace MuckiFacilityPlugin\Schedule\Handler;
 
 use Doctrine\DBAL\Connection;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Schedule\BackupExecution;
 use MuckiFacilityPlugin\Schedule\DueScheduleDispatcher;
 use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
@@ -27,7 +30,8 @@ final class RunScheduledBackupHandler
         private readonly Connection $connection,
         private readonly BackupExecution $execution,
         private readonly Helper $helper,
-        private readonly SettingsInterface $pluginSettings
+        private readonly SettingsInterface $pluginSettings,
+        private readonly BackupRunTracker $runTracker
     ) {}
 
     public function __invoke(RunScheduledBackupMessage $message): void
@@ -56,6 +60,7 @@ final class RunScheduledBackupHandler
             return;
         }
 
+        $runId = null;
         try {
             $running = $this->connection->executeStatement(
                 "UPDATE `muwa_backup_schedule` SET `status` = 'running', `updated_at` = :now
@@ -66,9 +71,14 @@ final class RunScheduledBackupHandler
                 return;
             }
 
-            $this->execution->execute($message->repositoryId);
+            $runId = $this->runTracker->create($message->repositoryId, BackupRunSource::SCHEDULE);
+            $this->execution->execute($message->repositoryId, $runId);
             $this->finish($id, $message->runToken, 'success', null);
         } catch (BackupAlreadyRunningException $e) {
+            // BackupExecution leaves the run waiting on a busy lock; schedule runs are not requeued
+            if ($runId !== null) {
+                $this->runTracker->finish($runId, BackupRunStatus::SKIPPED, $e->getMessage());
+            }
             $this->finish($id, $message->runToken, 'skipped', $e->getMessage());
         } catch (BackupRepositoryInactiveException) {
             $this->finish($id, $message->runToken, 'skipped', DueScheduleDispatcher::INACTIVE_REPOSITORY_ERROR);

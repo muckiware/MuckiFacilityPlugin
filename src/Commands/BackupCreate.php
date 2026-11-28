@@ -25,7 +25,11 @@ use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
 use MuckiFacilityPlugin\Services\Backup as BackupService;
 use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Schedule\BackupExecution;
+use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 
 #[AsCommand(
     name: 'muckiware:backup:create',
@@ -41,7 +45,8 @@ class BackupCreate extends Commands
         protected BackupService $backupService,
         protected BackupExecution $backupExecution,
         protected PluginHelper $pluginHelper,
-        protected ServicesCliOutput $servicesCliOutput
+        protected ServicesCliOutput $servicesCliOutput,
+        protected BackupRunTracker $runTracker
     )
     {
         parent::__construct();
@@ -88,8 +93,16 @@ class BackupCreate extends Commands
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
         if($this->pluginSettings->isEnabled() && $backupRepositoryId) {
 
+            $runId = $this->runTracker->create($backupRepositoryId, BackupRunSource::CLI);
             try {
-                $this->backupExecution->execute($backupRepositoryId);
+                $this->backupExecution->execute($backupRepositoryId, $runId);
+            } catch (BackupAlreadyRunningException $e) {
+                // BackupExecution leaves the run waiting on a busy lock; the CLI does not requeue
+                if ($runId !== null) {
+                    $this->runTracker->finish($runId, BackupRunStatus::SKIPPED, $e->getMessage());
+                }
+                $output->writeln('<error>'.$e->getMessage().'</error>');
+                return self::FAILURE;
             } catch (\Throwable $e) {
                 $output->writeln('<error>'.$e->getMessage().'</error>');
                 return self::FAILURE;

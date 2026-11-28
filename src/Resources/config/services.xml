@@ -157,6 +157,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <tag name="console.command"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
@@ -525,6 +526,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <tag name="messenger.message_handler"/>
         </service>
         <service id="MuckiFacilityPlugin\Schedule\Task\DispatchBackupSchedulesTask"><tag name="shopware.scheduled.task"/></service>
