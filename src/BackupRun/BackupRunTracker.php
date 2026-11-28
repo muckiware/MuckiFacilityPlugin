@@ -36,6 +36,8 @@ class BackupRunTracker
     public const ERROR_MAX_LENGTH = 1024;
     public const ERROR_PREVIEW_LENGTH = 300;
     public const WAIT_EXPIRED_ERROR = 'Maximum waiting time exceeded.';
+    public const RUN_LOCK_ATTEMPTS = 3;
+    public const RUN_LOCK_RETRY_MS = 100;
     public const ABORTED_ERROR = 'Backup process ended unexpectedly.';
 
     private ?string $activeRunId = null;
@@ -89,13 +91,37 @@ class BackupRunTracker
     {
         try {
             $lock = $this->lockFactory->createLock(self::RUN_LOCK_PREFIX . $runId, null);
-            $lock->acquire(false);
+            $this->acquireRunLock($lock, $runId);
             $this->runLock = $lock;
             $this->activeRunId = $runId;
             $this->update($runId, "`status` = 'running', `started_at` = :now, `step` = NULL", [], "AND `status` IN ('waiting','running')");
         } catch (\Throwable $e) {
             $this->logFailure('start', $e);
         }
+    }
+
+    /**
+     * heal() in another process probes the same lock briefly, so a collision is retried before giving up.
+     */
+    private function acquireRunLock(SharedLockInterface $lock, string $runId): void
+    {
+        for ($attempt = 1; $attempt <= self::RUN_LOCK_ATTEMPTS; $attempt++) {
+            if ($lock->acquire(false)) {
+                return;
+            }
+            if ($attempt < self::RUN_LOCK_ATTEMPTS) {
+                $this->pause(self::RUN_LOCK_RETRY_MS);
+            }
+        }
+        $this->logger->warning(
+            'Backup run lock could not be acquired, run ' . $runId . ' proceeds unprotected against self-healing.',
+            PluginDefaults::DEFAULT_LOGGER_CONFIG
+        );
+    }
+
+    protected function pause(int $milliseconds): void
+    {
+        usleep($milliseconds * 1000);
     }
 
     public function step(BackupRunStep $step, ?int $current = null, ?int $total = null): void

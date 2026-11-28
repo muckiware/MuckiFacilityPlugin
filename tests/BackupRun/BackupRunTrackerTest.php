@@ -96,6 +96,40 @@ final class BackupRunTrackerTest extends TestCase
         $this->tracker($db, $locks)->start(self::RUN);
     }
 
+    public function testStartRetriesRunLockAfterCollision(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->expects(self::exactly(2))->method('acquire')->willReturnOnConsecutiveCalls(false, true);
+        $locks = $this->createMock(LockFactory::class);
+        $locks->method('createLock')->willReturn($lock);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+        $db = $this->createMock(Connection::class);
+        $db->expects(self::once())->method('executeStatement')->with(self::stringContains("`status` = 'running'"), self::anything());
+
+        $tracker = new NoSleepBackupRunTracker($db, $locks, $logger, new Helper());
+        $tracker->start(self::RUN);
+
+        self::assertSame([100], $tracker->pauses);
+    }
+
+    public function testStartLogsWarningAfterThreeFailedLockAttemptsButStillRuns(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->expects(self::exactly(3))->method('acquire')->willReturn(false);
+        $locks = $this->createMock(LockFactory::class);
+        $locks->method('createLock')->willReturn($lock);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning');
+        $db = $this->createMock(Connection::class);
+        $db->expects(self::once())->method('executeStatement')->with(self::stringContains("`status` = 'running'"), self::anything());
+
+        $tracker = new NoSleepBackupRunTracker($db, $locks, $logger, new Helper());
+        $tracker->start(self::RUN);
+
+        self::assertSame([100, 100], $tracker->pauses);
+    }
+
     public function testStepWithoutActiveRunDoesNothing(): void
     {
         $db = $this->createMock(Connection::class);
@@ -144,5 +178,16 @@ final class BackupRunTrackerTest extends TestCase
         $tracker->step(BackupRunStep::FILES);                        // 2
         $tracker->finish(self::RUN, BackupRunStatus::SUCCEEDED);     // 3
         self::assertNull($tracker->create(self::REPO, BackupRunSource::CLI)); // 4
+    }
+}
+
+final class NoSleepBackupRunTracker extends BackupRunTracker
+{
+    /** @var list<int> */
+    public array $pauses = [];
+
+    protected function pause(int $milliseconds): void
+    {
+        $this->pauses[] = $milliseconds;
     }
 }
