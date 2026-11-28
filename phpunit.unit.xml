@@ -91,6 +91,7 @@
             <file>tests/MuckiFacilityPluginUninstallTest.php</file>
             <directory>tests/Schedule</directory>
             <file>tests/BackupRun/BackupRunSchemaTest.php</file>
+            <file>tests/BackupRun/BackupRunTrackerTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

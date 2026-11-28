@@ -486,6 +486,12 @@
             <tag name="kernel.event_subscriber"/>
         </service>
 
+        <service id="MuckiFacilityPlugin\BackupRun\BackupRunTracker" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="lock.factory"/>
+            <argument type="service" id="logger"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
+        </service>
         <service id="MuckiFacilityPlugin\Schedule\ScheduleCalculator"/>
         <service id="MuckiFacilityPlugin\Schedule\ScheduleConfiguration">
             <argument type="service" id="Doctrine\DBAL\Connection"/><argument type="service" id="MuckiFacilityPlugin\Schedule\ScheduleCalculator"/>
