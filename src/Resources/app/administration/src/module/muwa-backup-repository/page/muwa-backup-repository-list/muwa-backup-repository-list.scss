@@ -25,3 +25,22 @@ span.indices-health-check-red,
 span.indices-health-check-yellow {
   color: #faa135;
 }
+
+.muwa-backup-repository-list__run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.muwa-backup-repository-list__run-date,
+.muwa-backup-repository-list__run-step {
+  font-size: 12px;
+  color: var(--color-text-secondary-default, #52667a);
+}
+
+.muwa-backup-repository-list__run-step {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}

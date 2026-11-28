@@ -21,6 +21,93 @@ final class BackupRunStatusAdministrationTest extends TestCase
         }
     }
 
+    public function testListDefinesUnsortableRunStatusColumnAfterActive(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        $active = strpos($component, "property: 'active'");
+        $runStatus = strpos($component, "property: 'backupRunStatus'");
+        $checkStatus = strpos($component, "property: 'checkStatus'");
+
+        self::assertIsInt($active);
+        self::assertIsInt($runStatus);
+        self::assertIsInt($checkStatus);
+        self::assertTrue($active < $runStatus && $runStatus < $checkStatus);
+        self::assertMatchesRegularExpression(
+            "/property: 'backupRunStatus',.*?sortable: false/s",
+            substr($component, $runStatus, $checkStatus - $runStatus)
+        );
+        self::assertStringContainsString("'muwa-backup-repository.list.column-backup-run-status'", $component);
+    }
+
+    public function testPollingUsesStatusEndpointAndAdaptiveInterval(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        self::assertStringContainsString('/_action/muwa/backup/runs/status', $component);
+        self::assertStringContainsString('RUN_POLL_ACTIVE_MS = 5000', $component);
+        self::assertStringContainsString('RUN_POLL_IDLE_MS = 30000', $component);
+        self::assertStringContainsString("ACTIVE_RUN_STATUSES = ['waiting', 'running']", $component);
+        self::assertStringContainsString('document.hidden', $component);
+        self::assertStringContainsString('visibilitychange', $component);
+        self::assertStringContainsString('beforeUnmount', $component);
+    }
+
+    public function testPollingDoesNotReloadEntityListOnEveryTick(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        $start = strpos($component, 'loadRunStatus() {');
+        self::assertIsInt($start);
+        $end = strpos($component, 'applyRunStatus(runs) {', $start);
+        self::assertIsInt($end);
+        self::assertStringNotContainsString('this.getList()', substr($component, $start, $end - $start));
+
+        // the transition handler reloads the list
+        $apply = strpos($component, 'applyRunStatus(runs) {');
+        self::assertIsInt($apply);
+        self::assertStringContainsString('this.getList()', substr($component, $apply, 1200));
+    }
+
+    public function testTemplateUsesSwLabelPillAndStepLine(): void
+    {
+        $template = $this->read('page/muwa-backup-repository-list/muwa-backup-repository-list.html.twig');
+
+        self::assertStringContainsString('#column-backupRunStatus="{ item }"', $template);
+        self::assertStringContainsString('<sw-label', $template);
+        self::assertStringContainsString('getRunVariant(', $template);
+        self::assertStringContainsString('formatRunStep(', $template);
+    }
+
+    public function testRunSnippetsExistInBothLanguages(): void
+    {
+        $statuses = ['waiting', 'running', 'succeeded', 'failed', 'skipped', 'aborted'];
+        $steps = ['queued', 'waiting_for_lock', 'pre_command', 'db_dump', 'db_upload', 'files', 'check', 'snapshots', 'post_command'];
+
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $snippets = json_decode($this->read('snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            $module = $snippets['muwa-backup-repository'];
+
+            self::assertArrayHasKey('column-backup-run-status', $module['list'], $locale);
+            foreach ($statuses as $status) {
+                self::assertArrayHasKey($status, $module['run']['status'], $locale . ' ' . $status);
+            }
+            foreach ($steps as $step) {
+                self::assertArrayHasKey($step, $module['run']['step'], $locale . ' ' . $step);
+            }
+            self::assertStringContainsString('{current}', $module['run']['step']['files'], $locale);
+            self::assertStringContainsString('{total}', $module['run']['step']['files'], $locale);
+        }
+    }
+
+    public function testStepSnippetUsesTInsteadOfTc(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        self::assertStringContainsString("this.\$t('muwa-backup-repository.run.step.files'", $component);
+        self::assertStringNotContainsString("\$tc('muwa-backup-repository.run.", $component);
+    }
+
     private function read(string $relativePath): string
     {
         $content = file_get_contents(self::MODULE_PATH . $relativePath);

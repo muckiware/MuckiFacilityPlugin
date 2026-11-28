@@ -76,6 +76,7 @@
       "column-check-status": "Check Status",
       "column-last-backup-at": "Letzter Backup-Lauf",
       "column-next-scheduled-backup": "Nächste Sicherung",
+      "column-backup-run-status": "Backup-Status",
       "textDeleteSnapshotConfirm": "Möchtest Du den Snapshot \"{snapshotShortId}\" wirklich löschen?",
       "textDeleteRepositoryConfirm": "Sind Sie sicher, dieses Repository löschen zu wollen?",
       "totalFileSizeLabel": "Gesamt Dateigröße",
@@ -147,6 +148,27 @@
       "durationSeconds": "{value} Sek.",
       "durationMinutes": "{value} Min.",
       "durationHours": "{value} Std."
+    },
+    "run": {
+      "status": {
+        "waiting": "Wartet",
+        "running": "Läuft",
+        "succeeded": "Erfolgreich",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Übersprungen",
+        "aborted": "Abgebrochen"
+      },
+      "step": {
+        "queued": "Wartet auf Worker",
+        "waiting_for_lock": "Wartet auf laufenden Vorgang",
+        "pre_command": "Pre-Backup-Befehl",
+        "db_dump": "Datenbank-Dump",
+        "db_upload": "Dump sichern",
+        "files": "Dateien: Pfad {current}/{total}",
+        "check": "Repository prüfen",
+        "snapshots": "Snapshots & Statistik",
+        "post_command": "Post-Backup-Befehl"
+      }
     },
     "create": {
       "backupAlreadyQueued": "Für dieses Repository wartet oder läuft bereits ein Backup.",

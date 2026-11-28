@@ -126,6 +126,35 @@
                             {% endblock %}
                         </template>
                     {% endblock %}
+                    {% block muwa_backup_repository_list_grid_columns_backup_run_status %}
+                        <template #column-backupRunStatus="{ item }">
+                            <template v-if="getRun(item)">
+                                <div class="muwa-backup-repository-list__run">
+                                    <sw-label :variant="getRunVariant(getRun(item).status)" appearance="pill">
+                                        {{ $t('muwa-backup-repository.run.status.' + getRun(item).status) }}
+                                    </sw-label>
+                                    <span v-if="isRunFinished(getRun(item))" class="muwa-backup-repository-list__run-date">
+                                        {{ dateFilter(getRun(item).finishedAt, { hour: '2-digit', minute: '2-digit' }) }}
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="getRun(item).step"
+                                    class="muwa-backup-repository-list__run-step"
+                                    :title="getRun(item).status === 'failed' ? getRun(item).error : null"
+                                >
+                                    {{ formatRunStep(getRun(item)) }}
+                                </div>
+                                <div
+                                    v-else-if="getRun(item).status === 'failed' && getRun(item).error"
+                                    class="muwa-backup-repository-list__run-step"
+                                    :title="getRun(item).error"
+                                >
+                                    {{ getRun(item).error }}
+                                </div>
+                            </template>
+                            <template v-else>–</template>
+                        </template>
+                    {% endblock %}
                     <template #column-createdAt="{ item }">
                         {{ dateFilter(item.createdAt) }}
                     </template>
