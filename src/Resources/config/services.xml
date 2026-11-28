@@ -426,6 +426,10 @@
 
         <service id="MuckiFacilityPlugin\MessageQueue\Handler\CreateBackupHandler">
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
+            <argument type="service" id="messenger.default_bus"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
             <tag name="messenger.message_handler"/>
         </service>
         <service id="MuckiFacilityPlugin\MessageQueue\Handler\RestoreSnapshotHandler">
