@@ -11,7 +11,6 @@
  */
 namespace MuckiFacilityPlugin\BackupRun;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use MuckiFacilityPlugin\BackupRun\Exception\BackupAlreadyQueuedException;
 use MuckiFacilityPlugin\Core\BackupRunSource;
@@ -196,18 +195,14 @@ class BackupRunTracker
 
     private function prune(string $repositoryBytes): void
     {
-        $keep = $this->connection->fetchFirstColumn(
-            "SELECT `id` FROM `muwa_backup_run` WHERE `backup_repository_id` = :id AND `status` NOT IN ('waiting','running')
-             ORDER BY `created_at` DESC, `id` DESC LIMIT " . self::KEEP_FINISHED_RUNS,
-            ['id' => $repositoryBytes]
-        );
-        if (\count($keep) < self::KEEP_FINISHED_RUNS) {
-            return;
-        }
+        // single statement: keep list and delete cannot race with a run that finishes in between
         $this->connection->executeStatement(
-            "DELETE FROM `muwa_backup_run` WHERE `backup_repository_id` = :id AND `status` NOT IN ('waiting','running') AND `id` NOT IN (:keep)",
-            ['id' => $repositoryBytes, 'keep' => $keep],
-            ['keep' => ArrayParameterType::BINARY]
+            "DELETE FROM `muwa_backup_run` WHERE `backup_repository_id` = :id AND `status` NOT IN ('waiting','running')
+             AND `id` NOT IN (SELECT `id` FROM (
+                 SELECT `id` FROM `muwa_backup_run` WHERE `backup_repository_id` = :keepId AND `status` NOT IN ('waiting','running')
+                 ORDER BY `created_at` DESC, `id` DESC LIMIT " . (int) self::KEEP_FINISHED_RUNS . '
+             ) `keep`)',
+            ['id' => $repositoryBytes, 'keepId' => $repositoryBytes]
         );
     }
 

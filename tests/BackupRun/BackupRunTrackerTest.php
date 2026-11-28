@@ -31,7 +31,6 @@ final class BackupRunTrackerTest extends TestCase
     public function testCreateInsertsWaitingRunWithQueuedStepAndPrunesOldRuns(): void
     {
         $db = $this->createMock(Connection::class);
-        $db->method('fetchFirstColumn')->willReturn(array_fill(0, 50, 'x'));
         $statements = [];
         $db->method('executeStatement')->willReturnCallback(function (string $sql, array $params = []) use (&$statements): int {
             $statements[] = [$sql, $params];
@@ -47,7 +46,7 @@ final class BackupRunTrackerTest extends TestCase
         self::assertSame('queued', $statements[0][1]['step']);
         self::assertSame('manual', $statements[0][1]['source']);
         self::assertStringContainsString('DELETE FROM `muwa_backup_run`', $statements[1][0]);
-        self::assertStringContainsString('NOT IN (:keep)', $statements[1][0]);
+        self::assertStringContainsString('LIMIT 50', $statements[1][0]);
     }
 
     public function testQueueManualThrowsWhenActiveRunExists(): void
@@ -71,7 +70,6 @@ final class BackupRunTrackerTest extends TestCase
             $sqls[] = $sql;
             return false;
         });
-        $db->method('fetchFirstColumn')->willReturn([]);
         $db->expects(self::once())->method('commit');
 
         $id = $this->tracker($db)->queueManual(self::REPO);
