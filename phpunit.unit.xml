@@ -26,6 +26,7 @@
             <file>tests/Backup/Files/FilesRunnerTest.php</file>
             <file>tests/Controller/RouteAclTest.php</file>
             <file>tests/Controller/BackupControllerTest.php</file>
+            <file>tests/Controller/BackupRunControllerTest.php</file>
             <file>tests/Controller/BackupRepositoryHooksControllerTest.php</file>
             <file>tests/Controller/DatabaseConnectionControllerTest.php</file>
             <file>tests/Controller/InitBackupRepositoryControllerTest.php</file>
