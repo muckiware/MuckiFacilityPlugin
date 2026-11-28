@@ -90,6 +90,7 @@
             <file>tests/MessageQueue/Handler/MirrorRepositoryHandlerTest.php</file>
             <file>tests/MuckiFacilityPluginUninstallTest.php</file>
             <directory>tests/Schedule</directory>
+            <file>tests/BackupRun/BackupRunSchemaTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
