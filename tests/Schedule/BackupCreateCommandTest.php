@@ -47,6 +47,21 @@ final class BackupCreateCommandTest extends TestCase
         self::assertStringContainsString('Another backup is already running.', $tester->getDisplay());
     }
 
+    public function testCliWithoutTrackingExecutesWithoutCreatingSecondRun(): void
+    {
+        $repoId = Uuid::randomHex();
+        $settings = $this->createMock(SettingsInterface::class); $settings->method('isEnabled')->willReturn(true);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('create')->willReturn(null);
+        $execution = $this->createMock(BackupExecution::class);
+        $execution->expects(self::once())->method('execute')->with($repoId, null, false);
+        $backup = $this->createMock(Backup::class);
+        $backup->method('getAllResults')->willReturn([]);
+        $command = new BackupCreate($this->createMock(LoggerInterface::class), $settings, $backup, $execution, $this->createMock(Helper::class), new CliOutput(), $tracker);
+
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['backupRepositoryId' => $repoId]));
+    }
+
     public function testCliOtherFailureDoesNotFinishRunAgain(): void
     {
         $settings = $this->createMock(SettingsInterface::class); $settings->method('isEnabled')->willReturn(true);

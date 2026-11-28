@@ -95,7 +95,7 @@ class BackupCreate extends Commands
 
             $runId = $this->runTracker->create($backupRepositoryId, BackupRunSource::CLI);
             try {
-                $this->backupExecution->execute($backupRepositoryId, $runId);
+                $this->backupExecution->execute($backupRepositoryId, $runId, false);
             } catch (BackupAlreadyRunningException $e) {
                 // BackupExecution leaves the run waiting on a busy lock; the CLI does not requeue
                 if ($runId !== null) {

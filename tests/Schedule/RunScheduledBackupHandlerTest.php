@@ -87,7 +87,7 @@ final class RunScheduledBackupHandlerTest extends TestCase
             }
         );
         $execution = $this->createMock(BackupExecution::class);
-        $execution->expects(self::once())->method('execute')->with('bb');
+        $execution->expects(self::once())->method('execute')->with('bb', null, false);
 
         (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')

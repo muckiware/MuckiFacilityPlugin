@@ -14,6 +14,7 @@ namespace MuckiFacilityPlugin\Schedule;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 
 use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\BackupRunSource;
@@ -34,15 +35,16 @@ class BackupExecution
         private readonly BackupRunTracker $tracker
     ) {}
 
-    public function execute(string $repositoryId, ?string $runId = null): void
+    /**
+     * @param bool $createRunIfMissing false for callers that already tried to create a run (no second, orphaned run)
+     */
+    public function execute(string $repositoryId, ?string $runId = null, bool $createRunIfMissing = true): void
     {
-        $runId ??= $this->tracker->create($repositoryId, BackupRunSource::CLI);
-
-        $lock = $this->lockFactory->createLock('mucki-facility.backup', null);
-        if (!$lock->acquire(false)) {
-            // the run stays waiting, the caller decides whether to requeue
-            throw new BackupAlreadyRunningException();
+        if ($runId === null && $createRunIfMissing) {
+            $runId = $this->tracker->create($repositoryId, BackupRunSource::CLI);
         }
+
+        $lock = $this->acquireGlobalLock($runId);
 
         try {
             if ($runId !== null) {
@@ -51,6 +53,27 @@ class BackupExecution
             $this->executeTracked($repositoryId, $runId);
         } finally {
             $lock->release();
+        }
+    }
+
+    private function acquireGlobalLock(?string $runId): SharedLockInterface
+    {
+        try {
+            $lock = $this->lockFactory->createLock('mucki-facility.backup', null);
+            if (!$lock->acquire(false)) {
+                // the run stays waiting, the caller decides whether to requeue
+                throw new BackupAlreadyRunningException();
+            }
+
+            return $lock;
+        } catch (BackupAlreadyRunningException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // a lock store failure must not leave the run waiting (it would block manual starts)
+            if ($runId !== null) {
+                $this->tracker->finish($runId, BackupRunStatus::FAILED, ErrorSanitizer::sanitize($e));
+            }
+            throw $e;
         }
     }
 

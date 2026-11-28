@@ -108,6 +108,41 @@ final class BackupRunStatusAdministrationTest extends TestCase
         self::assertStringNotContainsString("\$tc('muwa-backup-repository.run.", $component);
     }
 
+    public function testStepLineOnlyForActiveRunsAndErrorLineForFinishedRuns(): void
+    {
+        $template = $this->read('page/muwa-backup-repository-list/muwa-backup-repository-list.html.twig');
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        self::assertStringContainsString('v-if="isRunActive(getRun(item)) && getRun(item).step"', $template);
+        self::assertStringContainsString('v-else-if="!isRunActive(getRun(item)) && getRun(item).error"', $template);
+        self::assertStringContainsString(':title="getRun(item).error"', $template);
+        self::assertStringNotContainsString("status === 'failed'", $template);
+        self::assertStringContainsString('isRunActive(run) {', $component);
+    }
+
+    public function testFilesStepDecidesOnTotalAndPassesZeroCurrent(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        self::assertStringContainsString("run.step === 'files' && run.stepTotal)", $component);
+        self::assertStringNotContainsString('run.stepCurrent && run.stepTotal', $component);
+        self::assertStringContainsString('current: run.stepCurrent ?? 0', $component);
+    }
+
+    public function testGetListRespectsListingSortingAndPaging(): void
+    {
+        $component = $this->read('page/muwa-backup-repository-list/index.js');
+
+        $start = strpos($component, 'getList() {');
+        self::assertIsInt($start);
+        $body = substr($component, $start, 1500);
+        self::assertStringContainsString('criteria.setPage(this.page)', $body);
+        self::assertStringContainsString('criteria.setLimit(this.limit)', $body);
+        self::assertStringContainsString("Criteria.sort(this.sortBy || 'createdAt', this.sortBy ? this.sortDirection : 'DESC')", $body);
+        self::assertStringContainsString("addAssociation('backupRepositoryChecks')", $body);
+        self::assertStringContainsString("addAssociation('schedule')", $body);
+    }
+
     private function read(string $relativePath): string
     {
         $content = file_get_contents(self::MODULE_PATH . $relativePath);

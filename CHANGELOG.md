@@ -16,7 +16,12 @@ All notable changes to this project will be documented in this file.
   process"; they start on their own. Scheduled and CLI backups record runs as well (no queueing; a busy
   lock marks the run as skipped).
 - Runs that were interrupted (worker killed) are detected and marked as aborted; runs waiting longer
-  than 6 hours are marked as skipped.
+  than 6 hours are marked as skipped. This needs a non-expiring lock store shared by web and worker
+  (flock with the same temp directory); separate containers, `PrivateTmp`, database and Redis stores
+  (initial TTL 300 s) are not suitable. A run that was aborted by mistake is corrected by the owning
+  process when it finishes.
+- The list shows the step line only for waiting/running runs; failed, aborted and skipped runs show the
+  reason instead, and the list keeps its sorting and page when it reloads after a run ended.
 
 ### Changed
 - Starting a backup for a repository that already has a waiting or running run is rejected with HTTP 409

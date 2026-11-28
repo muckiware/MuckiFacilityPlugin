@@ -112,12 +112,8 @@ final class CreateBackupHandler
 
     private function executeBackup(string $repositoryId, ?string $runId): void
     {
-        if (null === $runId) {
-            $this->execution->execute($repositoryId);
-
-            return;
-        }
-        $this->execution->execute($repositoryId, $runId);
+        // create() already failed for an untracked run, execute() must not create an orphaned one
+        $this->execution->execute($repositoryId, $runId, false);
     }
 
     private function requeue(CreateBackupMessage $message, ?string $runId): void
@@ -127,10 +123,17 @@ final class CreateBackupHandler
 
             return;
         }
-        $this->runTracker->markWaitingForLock($runId);
-        if (($message->runId ?? null) !== $runId) {
-            $message = new CreateBackupMessage($message->repositoryId, $runId);
+        try {
+            $this->runTracker->markWaitingForLock($runId);
+            if (($message->runId ?? null) !== $runId) {
+                $message = new CreateBackupMessage($message->repositoryId, $runId);
+            }
+            $this->messageBus->dispatch($message, [new DelayStamp(BackupRunTracker::REQUEUE_DELAY_MS)]);
+        } catch (\Throwable $e) {
+            // without a requeued message the run would stay waiting and block manual starts
+            $error = ErrorSanitizer::sanitize($e);
+            $this->runTracker->finish($runId, BackupRunStatus::FAILED, $error);
+            $this->logger->error('Backup requeue failed: '.$error, PluginDefaults::DEFAULT_LOGGER_CONFIG);
         }
-        $this->messageBus->dispatch($message, [new DelayStamp(BackupRunTracker::REQUEUE_DELAY_MS)]);
     }
 }

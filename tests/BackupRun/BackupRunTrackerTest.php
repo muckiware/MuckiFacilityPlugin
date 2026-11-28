@@ -162,6 +162,41 @@ final class BackupRunTrackerTest extends TestCase
         self::assertSame('failed', end($params)['status']);
     }
 
+    public function testFinishOfActiveRunAlsoAcceptsFalselyAbortedRun(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(true);
+        $locks = $this->createMock(LockFactory::class);
+        $locks->method('createLock')->willReturn($lock);
+        $sqls = [];
+        $db = $this->createMock(Connection::class);
+        $db->method('executeStatement')->willReturnCallback(function (string $sql) use (&$sqls): int {
+            $sqls[] = $sql;
+            return 1;
+        });
+
+        $tracker = $this->tracker($db, $locks);
+        $tracker->start(self::RUN);
+        $tracker->finish(self::RUN, BackupRunStatus::SUCCEEDED);
+
+        self::assertStringContainsString("`status` IN ('waiting','running','aborted')", end($sqls));
+    }
+
+    public function testFinishOfForeignRunKeepsOldGuard(): void
+    {
+        $sqls = [];
+        $db = $this->createMock(Connection::class);
+        $db->method('executeStatement')->willReturnCallback(function (string $sql) use (&$sqls): int {
+            $sqls[] = $sql;
+            return 1;
+        });
+
+        $this->tracker($db)->finish(self::RUN, BackupRunStatus::SKIPPED, 'x');
+
+        self::assertStringContainsString("`status` IN ('waiting','running')", $sqls[0]);
+        self::assertStringNotContainsString('aborted', $sqls[0]);
+    }
+
     public function testWriteErrorsAreSwallowedAndLogged(): void
     {
         $db = $this->createMock(Connection::class);

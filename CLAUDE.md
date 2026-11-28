@@ -386,7 +386,14 @@ Backup-Lock belegt, wird dieselbe Message mit `DelayStamp` 30 s erneut dispatcht
 `waiting_for_lock`). Alte Messages ohne `runId` bekommen einen manuellen Lauf. Schedule und CLI legen
 eigene Laeufe an (`schedule`/`cli`), reihen nicht ein; belegter Lock → Lauf `skipped`. Haengende Laeufe
 heilt `BackupRunTracker::heal()` (running + freier Run-Lock `mucki-facility.backup.run.<runId>` →
-`aborted`; waiting > 6 h → `skipped`).
+`aborted`; waiting > 6 h → `skipped`). **Lock-Store:** der Run-Lock hat TTL `null`; nur ein nicht
+ablaufender, von Web und Worker geteilter Store taugt (flock mit gleichem Temp-Verzeichnis). Getrennte
+Container/`PrivateTmp` brechen jeden Lauf als `aborted` ab; `DoctrineDbalStore`/`RedisStore` geben
+TTL-null-Locks eine `initialTtl` von 300 s ohne Refresh → gesunde Laeufe nach 5 min `aborted`. Gegenmassnahme:
+`finish()` des besitzenden Prozesses (aktiver Lauf) akzeptiert zusaetzlich `aborted` als Ausgangsstatus.
+`BackupExecution::execute($repo, $runId, $createRunIfMissing)`: Aufrufer, die `create()` schon versucht haben,
+uebergeben `false` (kein verwaister CLI-Lauf); Fehler bei Lock-Erzeugung vor `start()` beenden den Lauf `failed`.
+Manuelle Backups brauchen einen asynchronen Transport (bei `sync://` wird `DelayStamp` ignoriert).
 
 Passwoerter werden **nicht** in die Message serialisiert: der Handler laedt das Repository frisch
 und setzt das Passwort erst dann (`setRepositoryPassword()`). Dieses Muster beibehalten.

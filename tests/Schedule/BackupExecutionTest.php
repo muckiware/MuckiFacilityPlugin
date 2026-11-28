@@ -112,6 +112,67 @@ final class BackupExecutionTest extends TestCase
         (new BackupExecution($backup, $lockFactory, $notificationService, $this->createMock(BackupRunTracker::class)))->execute('repository-id');
     }
 
+    public function testNoRunIsCreatedWhenCallerOptsOut(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(false);
+        $lockFactory = $this->createMock(LockFactory::class);
+        $lockFactory->method('createLock')->willReturn($lock);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::never())->method('create');
+        $tracker->expects(self::never())->method('finish');
+
+        $this->expectException(BackupAlreadyRunningException::class);
+        (new BackupExecution($this->createMock(Backup::class), $lockFactory, $this->createMock(AdminNotification::class), $tracker))
+            ->execute('repository-id', null, false);
+    }
+
+    public function testRunIsCreatedByDefaultWhenMissing(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(false);
+        $lockFactory = $this->createMock(LockFactory::class);
+        $lockFactory->method('createLock')->willReturn($lock);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('create')->with('repository-id', BackupRunSource::CLI)->willReturn('run1');
+
+        $this->expectException(BackupAlreadyRunningException::class);
+        (new BackupExecution($this->createMock(Backup::class), $lockFactory, $this->createMock(AdminNotification::class), $tracker))
+            ->execute('repository-id');
+    }
+
+    public function testLockStoreFailureFinishesRunAsFailedAndRethrows(): void
+    {
+        $lockFactory = $this->createMock(LockFactory::class);
+        $lockFactory->method('createLock')->willThrowException(new \RuntimeException('lock store down'));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with(
+            'run1',
+            BackupRunStatus::FAILED,
+            self::stringContains('lock store down')
+        );
+        $backup = $this->createMock(Backup::class);
+        $backup->expects(self::never())->method('prepareCreateBackup');
+
+        $this->expectException(\RuntimeException::class);
+        (new BackupExecution($backup, $lockFactory, $this->createMock(AdminNotification::class), $tracker))
+            ->execute('repository-id', 'run1');
+    }
+
+    public function testBusyLockDoesNotFinishRun(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(false);
+        $lockFactory = $this->createMock(LockFactory::class);
+        $lockFactory->method('createLock')->willReturn($lock);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::never())->method('finish');
+
+        $this->expectException(BackupAlreadyRunningException::class);
+        (new BackupExecution($this->createMock(Backup::class), $lockFactory, $this->createMock(AdminNotification::class), $tracker))
+            ->execute('repository-id', 'run1');
+    }
+
     public function testFailureIsObservableAndAlwaysReleasesGlobalLock(): void
     {
         $settings = new \MuckiFacilityPlugin\Entity\BackupRepositorySettings();

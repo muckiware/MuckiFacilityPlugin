@@ -145,6 +145,10 @@ Component.register('muwa-backup-repository-list', {
             return RUN_VARIANTS[status] ?? 'neutral';
         },
 
+        isRunActive(run) {
+            return ACTIVE_RUN_STATUSES.includes(run?.status);
+        },
+
         isRunFinished(run) {
             return !ACTIVE_RUN_STATUSES.includes(run.status) && !!run.finishedAt;
         },
@@ -153,9 +157,9 @@ Component.register('muwa-backup-repository-list', {
             if (!run.step) {
                 return '';
             }
-            if (run.step === 'files' && run.stepCurrent && run.stepTotal) {
+            if (run.step === 'files' && run.stepTotal) {
                 return this.$t('muwa-backup-repository.run.step.files', {
-                    current: run.stepCurrent,
+                    current: run.stepCurrent ?? 0,
                     total: run.stepTotal
                 });
             }
@@ -271,7 +275,10 @@ Component.register('muwa-backup-repository-list', {
             this.isLoading = true;
 
             const criteria = new Criteria();
-            criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
+            // respects the listing state (column sorting, paging), the list reloads itself when a run ends
+            criteria.setPage(this.page);
+            criteria.setLimit(this.limit);
+            criteria.addSorting(Criteria.sort(this.sortBy || 'createdAt', this.sortBy ? this.sortDirection : 'DESC'));
             criteria.setTerm(this.term);
             criteria.addAssociation('backupRepositoryChecks');
             criteria.addAssociation('schedule');

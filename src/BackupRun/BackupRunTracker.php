@@ -163,12 +163,16 @@ class BackupRunTracker
 
     public function finish(string $runId, BackupRunStatus $status, ?string $error = null): void
     {
+        // the owning process knows the real result: a false abort by heal() self-corrects here
+        $guard = $this->activeRunId === $runId
+            ? "AND `status` IN ('waiting','running','aborted')"
+            : "AND `status` IN ('waiting','running')";
         try {
             $this->update(
                 $runId,
                 '`status` = :status, `error` = :error, `finished_at` = :now',
                 ['status' => $status->value, 'error' => $error === null ? null : mb_substr($error, 0, self::ERROR_MAX_LENGTH)],
-                "AND `status` IN ('waiting','running')"
+                $guard
             );
         } catch (\Throwable $e) {
             $this->logFailure('finish', $e);

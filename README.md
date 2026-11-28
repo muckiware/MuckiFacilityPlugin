@@ -192,10 +192,20 @@ automatically; starting a backup for a repository that is already waiting or run
 Runs interrupted by a killed worker are shown as aborted, and the repository can be started again.
 The last 50 finished runs per repository are kept.
 
-Requirement: the web process and the messenger worker must share the same lock store (`LOCK_DSN`,
-e.g. the default flock store on the same host, or a database store). Interrupted runs are detected by
-checking whether the per-run lock is free. A Redis lock store without TTL is not suitable, because a
-killed worker would leave the lock held and the run would stay "running".
+Requirement: the web process and the messenger worker must share a lock store whose locks do not
+expire. In practice this is the flock store (`LOCK_DSN=flock`, the default) with the same temporary
+directory for web and worker, i.e. the same host and the same filesystem view. Interrupted runs are
+detected by checking whether the per-run lock is free.
+
+Not suitable: separate containers for web and worker, or php-fpm with `PrivateTmp` (different
+`sys_get_temp_dir()`): the worker's lock is invisible to the web process, so every running backup is
+marked as aborted. Database (`DoctrineDbalStore`) and Redis lock stores are not suitable either: Symfony
+gives locks without TTL an initial TTL of 300 s and never refreshes it, so the lock of a healthy backup
+expires after 5 minutes and the run is marked as aborted (the final result of the owning process still
+corrects the status at the end of the run).
+
+Manual backups require an asynchronous messenger transport and a running worker. With
+`MESSENGER_TRANSPORT_DSN=sync://` the delay is ignored and a busy lock causes synchronous requeue recursion.
 
 ## Scheduled backups
 Each backup repository can have its own automatic backup schedule. Open the repository in the

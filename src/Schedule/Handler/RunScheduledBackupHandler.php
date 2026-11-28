@@ -72,7 +72,7 @@ final class RunScheduledBackupHandler
             }
 
             $runId = $this->runTracker->create($message->repositoryId, BackupRunSource::SCHEDULE);
-            $this->execution->execute($message->repositoryId, $runId);
+            $this->execution->execute($message->repositoryId, $runId, false);
             $this->finish($id, $message->runToken, 'success', null);
         } catch (BackupAlreadyRunningException $e) {
             // BackupExecution leaves the run waiting on a busy lock; schedule runs are not requeued

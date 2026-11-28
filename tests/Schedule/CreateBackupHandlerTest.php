@@ -162,15 +162,41 @@ final class CreateBackupHandlerTest extends TestCase
     {
         $this->tracker->method('create')->willReturn(null);
         $this->tracker->expects(self::never())->method('findRun');
-        $this->execution->expects(self::once())->method('execute')->with('bb');
+        $this->execution->expects(self::once())->method('execute')->with('bb', null, false);
 
         $this->handler()($this->legacyMessage());
     }
 
     public function testMessageWithoutRunIdStillExecutes(): void
     {
-        $this->execution->expects(self::once())->method('execute')->with('bb');
+        $this->execution->expects(self::once())->method('execute')->with('bb', null, false);
 
         $this->handler()(new CreateBackupMessage('bb'));
+    }
+
+    public function testRequeueFailureFinishesRunAsFailedAndLogs(): void
+    {
+        $this->tracker->method('findRun')->willReturn($this->state(BackupRunStatus::WAITING));
+        $this->execution->method('execute')->willThrowException(new BackupAlreadyRunningException());
+        $this->bus->method('dispatch')->willThrowException(new \RuntimeException('transport down'));
+        $this->tracker->expects(self::once())->method('finish')->with(
+            'run1',
+            BackupRunStatus::FAILED,
+            self::stringContains('transport down')
+        );
+        $this->logger->expects(self::once())->method('error');
+
+        $this->handler()(new CreateBackupMessage('bb', 'run1'));
+    }
+
+    public function testMarkWaitingFailureFinishesRunAsFailed(): void
+    {
+        $this->tracker->method('findRun')->willReturn($this->state(BackupRunStatus::WAITING));
+        $this->execution->method('execute')->willThrowException(new BackupAlreadyRunningException());
+        $this->tracker->method('markWaitingForLock')->willThrowException(new \RuntimeException('db gone'));
+        $this->bus->expects(self::never())->method('dispatch');
+        $this->tracker->expects(self::once())->method('finish')->with('run1', BackupRunStatus::FAILED, self::stringContains('db gone'));
+
+        $this->handler()(new CreateBackupMessage('bb', 'run1'));
     }
 }

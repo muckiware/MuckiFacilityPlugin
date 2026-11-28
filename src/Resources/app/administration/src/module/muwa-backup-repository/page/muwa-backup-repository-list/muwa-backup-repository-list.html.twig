@@ -138,14 +138,13 @@
                                     </span>
                                 </div>
                                 <div
-                                    v-if="getRun(item).step"
+                                    v-if="isRunActive(getRun(item)) && getRun(item).step"
                                     class="muwa-backup-repository-list__run-step"
-                                    :title="getRun(item).status === 'failed' ? getRun(item).error : null"
                                 >
                                     {{ formatRunStep(getRun(item)) }}
                                 </div>
                                 <div
-                                    v-else-if="getRun(item).status === 'failed' && getRun(item).error"
+                                    v-else-if="!isRunActive(getRun(item)) && getRun(item).error"
                                     class="muwa-backup-repository-list__run-step"
                                     :title="getRun(item).error"
                                 >
