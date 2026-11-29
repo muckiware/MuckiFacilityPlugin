@@ -76,6 +76,7 @@
       "column-check-status": "Check Status",
       "column-last-backup-at": "Last backup run",
       "column-next-scheduled-backup": "Next backup",
+      "column-backup-run-status": "Backup status",
       "textDeleteSnapshotConfirm": "Are you sure you want to delete the snapshot \"{snapshotShortId}\"?",
       "textDeleteRepositoryConfirm": "Are you sure you want to delete this repository?",
       "totalFileSizeLabel": "Total File Size",
@@ -148,7 +149,30 @@
       "durationMinutes": "{value} min",
       "durationHours": "{value} h"
     },
+    "run": {
+      "status": {
+        "waiting": "Waiting",
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "aborted": "Aborted",
+        "warning": "Completed with warnings"
+      },
+      "step": {
+        "queued": "Waiting for worker",
+        "waiting_for_lock": "Waiting for running operation",
+        "pre_command": "Pre-backup command",
+        "db_dump": "Database dump",
+        "db_upload": "Saving dump",
+        "files": "Files: path {current}/{total}",
+        "check": "Checking repository",
+        "snapshots": "Snapshots & statistics",
+        "post_command": "Post-backup command"
+      }
+    },
     "create": {
+      "backupAlreadyQueued": "A backup of this repository is already waiting or running.",
       "errorTitle": "Storage problem occurred",
       "createButtonLabel": "Create new Repository",
       "error-message": "An error has occurred",
@@ -230,6 +254,7 @@
       "backupStarted": "Backup “{name}” started.",
       "backupSucceeded": "Backup “{name}” completed successfully.",
       "backupFailed": "Backup “{name}” failed: {error}",
+      "backupDumpIncomplete": "Backup “{name}” completed, invalid database objects were skipped: {warning}",
       "backupDumpFailed": "Backup “{name}” completed without a complete database: {error}",
       "restoreSucceeded": "Restore of snapshot “{snapshot}” from “{name}” completed successfully.",
       "restoreFailed": "Restore of snapshot “{snapshot}” from “{name}” failed: {error}",

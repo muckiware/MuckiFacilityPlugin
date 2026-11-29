@@ -13,17 +13,20 @@ namespace MuckiFacilityPlugin\Backup\Database;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
-use Spatie\DbDumper\Databases\MySql;
+use Psr\Log\NullLogger;
 use Spatie\DbDumper\Exceptions\CannotSetParameter;
 use Spatie\DbDumper\Exceptions\CannotStartDump;
 use Spatie\DbDumper\Exceptions\DumpFailed;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 
 use MuckiFacilityPlugin\Core\Database\Database as CoreDatabase;
 use MuckiFacilityPlugin\Core\Database\DbIdentifier;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\MysqlDumpOption;
+use MuckiFacilityPlugin\Entity\DatabaseInspection;
 use MuckiFacilityPlugin\Entity\ResolvedDatabaseConnection;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
 use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 
@@ -38,8 +41,13 @@ use MuckiFacilityPlugin\Services\SettingsInterface;
  *
  * The dump is written into a hidden partial file and renamed to the target name only after
  * mysqldump succeeded, so a broken run never leaves a half dump that ends up in the backup.
+ *
+ * Invalid objects found by inspect() are left out by dumpInspected(): views through "ignore-table"
+ * lines in the credentials option file (never through the shell), triggers/routines/events by
+ * removing their statements from the partial file before the rename. Without skipped objects the
+ * mysqldump call and the option file are exactly the ones of dump().
  */
-class MysqlDatabaseDumper implements DatabaseDumperInterface
+class MysqlDatabaseDumper implements InspectingDatabaseDumperInterface
 {
     /**
      * Key in ResolvedDatabaseConnection::getExtra(): list of MysqlDumpOption values. Missing key
@@ -53,9 +61,34 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
 
     public function __construct(
         protected CoreDatabase $database,
-        protected ?SettingsInterface $pluginSettings = null
+        protected ?SettingsInterface $pluginSettings = null,
+        protected ?MysqlObjectInspector $inspector = null,
+        protected ?DumpObjectFilter $filter = null
     )
     {}
+
+    /**
+     * Read-only preflight. Default connection: Shopware system connection; own connection: a
+     * short-lived DBAL connection.
+     */
+    public function inspect(ResolvedDatabaseConnection $connection): DatabaseInspection
+    {
+        $options = $this->createInspectionOptions($connection);
+        $databaseName = $connection->getDatabaseName();
+        if ($connection->getDatabaseUrl() === null) {
+            return $this->withConnection(
+                $connection,
+                'Inspection failed:',
+                fn (Connection $dbal): DatabaseInspection => $this->getInspector()->inspect($dbal, $databaseName, $options)
+            );
+        }
+
+        try {
+            return $this->getInspector()->inspect($this->database->getConnection(), $databaseName, $options);
+        } catch (\Throwable $e) {
+            throw $this->createException('Inspection failed: ' . $e->getMessage(), $connection);
+        }
+    }
 
     public function listTables(ResolvedDatabaseConnection $connection): array
     {
@@ -81,23 +114,22 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
 
     public function dump(ResolvedDatabaseConnection $connection, string $dumpFile, array $tables = []): void
     {
+        $this->dumpInspected($connection, $dumpFile, DatabaseInspection::empty($connection->getDatabaseName()), $tables);
+    }
+
+    public function dumpInspected(
+        ResolvedDatabaseConnection $connection,
+        string $dumpFile,
+        DatabaseInspection $inspection,
+        array $tables = []
+    ): void {
         try {
             $this->assertValidIdentifiers($connection, $tables);
-            $mysqlDumper = $this->createDumper();
-            $this->configureDumper($mysqlDumper, $connection);
-            $mysqlDumper->useSingleTransaction();
-            $mysqlDumper->setTimeout($this->getTimeout());
-            foreach ($this->getDumpOptions($connection) as $option) {
-                $mysqlDumper->addExtraOption($option->getArgument());
-            }
-
-            if ($tables !== []) {
-                $mysqlDumper->includeTables($tables);
-            }
-
-            $this->runDump($mysqlDumper, $dumpFile);
+            $mysqlDumper = $this->prepareDumper($connection, $inspection, $tables);
+            $this->runDump($mysqlDumper, $dumpFile, $inspection, $tables);
         } catch (DatabaseBackupFailedException $e) {
-            throw $e;
+            // mysqldump error output and filter messages may contain the password
+            throw $this->createException($e->getMessage(), $connection);
         } catch (ProcessTimedOutException $e) {
             // Symfony stops mysqldump itself (the shell is replaced via exec), the partial file is removed
             throw $this->createException(
@@ -119,6 +151,60 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
             }
             throw $this->createException('Dump failed:' . $e->getMessage(), $connection);
         }
+    }
+
+    /**
+     * @param array<int, string> $tables
+     * @throws DatabaseBackupFailedException when an invalid view can not be excluded safely
+     */
+    protected function prepareDumper(ResolvedDatabaseConnection $connection, DatabaseInspection $inspection, array $tables): MuwaMySql
+    {
+        $mysqlDumper = $this->createDumper();
+        $this->configureDumper($mysqlDumper, $connection);
+        $mysqlDumper->useSingleTransaction();
+        $mysqlDumper->setTimeout($this->getTimeout());
+        foreach ($this->getDumpOptions($connection) as $option) {
+            $mysqlDumper->addExtraOption($option->getArgument());
+        }
+
+        if ($tables !== []) {
+            $mysqlDumper->includeTables($tables);
+        }
+
+        $ignoredViews = $inspection->getIgnoredViews();
+        if ($ignoredViews !== []) {
+            try {
+                $mysqlDumper->setIgnoredObjects($connection->getDatabaseName(), $ignoredViews);
+            } catch (\InvalidArgumentException $e) {
+                throw new DatabaseBackupFailedException('Dump failed: ' . $e->getMessage());
+            }
+        }
+
+        return $mysqlDumper;
+    }
+
+    protected function createInspectionOptions(ResolvedDatabaseConnection $connection): InspectionOptions
+    {
+        $dumpOptions = $this->getDumpOptions($connection);
+
+        return new InspectionOptions(
+            $this->pluginSettings?->isSkipInvalidObjectsEnabled() ?? true,
+            in_array(MysqlDumpOption::ROUTINES, $dumpOptions, true),
+            in_array(MysqlDumpOption::EVENTS, $dumpOptions, true)
+        );
+    }
+
+    /**
+     * Without injected services (other plugins creating the dumper) the plugin defaults apply.
+     */
+    protected function getInspector(): MysqlObjectInspector
+    {
+        return $this->inspector ??= new MysqlObjectInspector(new NullLogger());
+    }
+
+    protected function getFilter(): DumpObjectFilter
+    {
+        return $this->filter ??= new DumpObjectFilter();
     }
 
     /**
@@ -144,9 +230,9 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
         return $this->pluginSettings?->getDbDumpTimeout() ?? PluginDefaults::DB_DUMP_TIMEOUT_MINUTES * 60;
     }
 
-    protected function createDumper(): MySql
+    protected function createDumper(): MuwaMySql
     {
-        return MySql::create();
+        return MuwaMySql::create();
     }
 
     /**
@@ -154,10 +240,13 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
      * and only escapes \ and " in it, so $(...) and backticks of a configured dump path would be
      * executed. The command therefore only gets the generated partial file name (hex, no
      * metacharacters) and runs in the dump directory; the configured path never reaches the shell.
+     * Skipped triggers/routines/events are removed from the partial file before the rename.
      *
-     * @throws DatabaseBackupFailedException when the finished dump can not be moved to its target
+     * @param array<int, string> $tables
+     * @throws DatabaseBackupFailedException when mysqldump fails, a skipped object can not be removed
+     *         or the finished dump can not be moved to its target
      */
-    protected function runDump(MySql $mysqlDumper, string $dumpFile): void
+    protected function runDump(MuwaMySql $mysqlDumper, string $dumpFile, DatabaseInspection $inspection, array $tables): void
     {
         $directory = dirname($dumpFile);
         $partialFileName = self::PARTIAL_FILE_PREFIX . bin2hex(random_bytes(8)) . self::PARTIAL_FILE_SUFFIX;
@@ -173,7 +262,8 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
             $process->setWorkingDirectory($directory);
             $process->run();
 
-            $mysqlDumper->checkIfDumpWasSuccessFul($process, $partialFile);
+            $this->assertDumpSucceeded($mysqlDumper, $process, $partialFile);
+            $this->removeSkippedObjects($partialFile, $inspection->getRemovableObjects($tables));
             if (!rename($partialFile, $dumpFile)) {
                 throw new DatabaseBackupFailedException('Dump failed:Dump file could not be moved to ' . $dumpFile);
             }
@@ -184,6 +274,60 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
             }
             if (is_file($partialFile)) {
                 unlink($partialFile);
+            }
+        }
+    }
+
+    /**
+     * A failed mysqldump is reported with its exit code and error output (without [Warning] lines),
+     * e.g. "Couldn't execute 'SHOW FIELDS FROM `frontend`' ... (1356)", so the cause is visible.
+     *
+     * @throws DatabaseBackupFailedException
+     */
+    protected function assertDumpSucceeded(MuwaMySql $mysqlDumper, Process $process, string $partialFile): void
+    {
+        if ($process->isSuccessful()) {
+            // missing or empty dump file
+            $mysqlDumper->checkIfDumpWasSuccessFul($process, $partialFile);
+            return;
+        }
+
+        $message = 'Dump failed: mysqldump exit code ' . (int) $process->getExitCode();
+        $errorLines = array_filter(
+            array_map('trim', preg_split('/\R/', $process->getErrorOutput()) ?: []),
+            static fn (string $line): bool => $line !== '' && !str_contains($line, '[Warning]')
+        );
+        if ($errorLines !== []) {
+            $message .= ': ' . implode(' ', $errorLines);
+        }
+
+        throw new DatabaseBackupFailedException($message);
+    }
+
+    /**
+     * @param array<int, SkippedDatabaseObject> $objects
+     * @throws DatabaseBackupFailedException when the dump file can not be filtered or an object is still in it
+     */
+    protected function removeSkippedObjects(string $partialFile, array $objects): void
+    {
+        if ($objects === []) {
+            return;
+        }
+
+        try {
+            $removed = [];
+            foreach ($this->getFilter()->remove($partialFile, $objects) as $object) {
+                $removed[$object->getType() . "\0" . $object->getName()] = true;
+            }
+        } catch (\RuntimeException $e) {
+            throw new DatabaseBackupFailedException('Dump failed: ' . $e->getMessage());
+        }
+
+        foreach ($objects as $object) {
+            if (!isset($removed[$object->getType() . "\0" . $object->getName()])) {
+                throw new DatabaseBackupFailedException(
+                    sprintf('Dump failed: could not remove %s %s from dump', $object->getType(), $object->getName())
+                );
             }
         }
     }
@@ -200,7 +344,7 @@ class MysqlDatabaseDumper implements DatabaseDumperInterface
         ]);
     }
 
-    protected function configureDumper(MySql $mysqlDumper, ResolvedDatabaseConnection $connection): void
+    protected function configureDumper(MuwaMySql $mysqlDumper, ResolvedDatabaseConnection $connection): void
     {
         $databaseUrl = $connection->getDatabaseUrl();
         if ($databaseUrl !== null) {

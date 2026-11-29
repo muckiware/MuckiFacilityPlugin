@@ -2,6 +2,9 @@
 namespace MuckiFacilityPlugin\tests\Schedule;
 
 use Doctrine\DBAL\Connection;
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunSource;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Schedule\BackupExecution;
 use MuckiFacilityPlugin\Schedule\DueScheduleDispatcher;
 use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
@@ -20,7 +23,7 @@ final class RunScheduledBackupHandlerTest extends TestCase
         $execution = $this->createMock(BackupExecution::class);
         $execution->expects(self::never())->method('execute');
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }
@@ -42,7 +45,7 @@ final class RunScheduledBackupHandlerTest extends TestCase
         $execution = $this->createMock(BackupExecution::class);
         $execution->method('execute')->willThrowException(new BackupAlreadyRunningException());
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }
@@ -64,7 +67,7 @@ final class RunScheduledBackupHandlerTest extends TestCase
         $execution = $this->createMock(BackupExecution::class);
         $execution->method('execute')->willThrowException(new \RuntimeException('boom'));
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }
@@ -84,9 +87,9 @@ final class RunScheduledBackupHandlerTest extends TestCase
             }
         );
         $execution = $this->createMock(BackupExecution::class);
-        $execution->expects(self::once())->method('execute')->with('bb');
+        $execution->expects(self::once())->method('execute')->with('bb', null, false);
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }
@@ -106,7 +109,7 @@ final class RunScheduledBackupHandlerTest extends TestCase
         $execution = $this->createMock(BackupExecution::class);
         $execution->expects(self::never())->method('execute');
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $this->createMock(BackupRunTracker::class)))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }
@@ -126,7 +129,70 @@ final class RunScheduledBackupHandlerTest extends TestCase
         $execution = $this->createMock(BackupExecution::class);
         $execution->expects(self::never())->method('execute');
 
-        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(false)))(
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(false), $this->createMock(BackupRunTracker::class)))(
+            new RunScheduledBackupMessage('aa', 'bb', 'token')
+        );
+    }
+
+    public function testScheduledRunCreatesScheduleRun(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAssociative')->willReturn(['run_token' => 'token', 'status' => 'queued', 'repository_active' => 1]);
+        $db->method('executeStatement')->willReturn(1);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('create')->with('bb', BackupRunSource::SCHEDULE)->willReturn('run-id');
+        $tracker->expects(self::never())->method('finish');
+        $execution = $this->createMock(BackupExecution::class);
+        $execution->expects(self::once())->method('execute')->with('bb', 'run-id');
+
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $tracker))(
+            new RunScheduledBackupMessage('aa', 'bb', 'token')
+        );
+    }
+
+    public function testLockContentionMarksScheduleRunSkipped(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAssociative')->willReturn(['run_token' => 'token', 'status' => 'queued', 'repository_active' => 1]);
+        $db->method('executeStatement')->willReturn(1);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('create')->willReturn('run-id');
+        $tracker->expects(self::once())->method('finish')
+            ->with('run-id', BackupRunStatus::SKIPPED, 'Another backup is already running.');
+        $execution = $this->createMock(BackupExecution::class);
+        $execution->method('execute')->willThrowException(new BackupAlreadyRunningException());
+
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $tracker))(
+            new RunScheduledBackupMessage('aa', 'bb', 'token')
+        );
+    }
+
+    public function testLockContentionWithoutRunIdFinishesNothing(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAssociative')->willReturn(['run_token' => 'token', 'status' => 'queued', 'repository_active' => 1]);
+        $db->method('executeStatement')->willReturn(1);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('create')->willReturn(null);
+        $tracker->expects(self::never())->method('finish');
+        $execution = $this->createMock(BackupExecution::class);
+        $execution->expects(self::once())->method('execute')->with('bb', null)
+            ->willThrowException(new BackupAlreadyRunningException());
+
+        (new RunScheduledBackupHandler($db, $execution, new Helper(), $this->settings(true), $tracker))(
+            new RunScheduledBackupMessage('aa', 'bb', 'token')
+        );
+    }
+
+    public function testInactiveRepositoryCreatesNoRun(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAssociative')->willReturn(['run_token' => 'token', 'status' => 'queued', 'repository_active' => 0]);
+        $db->method('executeStatement')->willReturn(1);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::never())->method('create');
+
+        (new RunScheduledBackupHandler($db, $this->createMock(BackupExecution::class), new Helper(), $this->settings(true), $tracker))(
             new RunScheduledBackupMessage('aa', 'bb', 'token')
         );
     }

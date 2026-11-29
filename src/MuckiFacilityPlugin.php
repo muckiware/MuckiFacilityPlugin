@@ -21,6 +21,7 @@ use Shopware\Core\Framework\Plugin\Context\UpdateContext;
 
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Checks\BackupRepositoryChecksDefinition;
+use MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepositorySnapshotsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
@@ -72,6 +73,7 @@ class MuckiFacilityPlugin extends Plugin
             BackupRepositoryStatsDefinition::ENTITY_NAME,
             BackupRepositorySnapshotsDefinition::ENTITY_NAME,
             BackupRepositoryChecksDefinition::ENTITY_NAME,
+            BackupRunDefinition::ENTITY_NAME,
             BackupRepositoryDefinition::ENTITY_NAME,
             DatabaseConnectionDefinition::ENTITY_NAME,
             S3ConnectionDefinition::ENTITY_NAME,

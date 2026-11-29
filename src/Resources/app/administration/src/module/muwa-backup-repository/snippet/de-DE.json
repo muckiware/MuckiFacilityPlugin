@@ -76,6 +76,7 @@
       "column-check-status": "Check Status",
       "column-last-backup-at": "Letzter Backup-Lauf",
       "column-next-scheduled-backup": "Nächste Sicherung",
+      "column-backup-run-status": "Backup-Status",
       "textDeleteSnapshotConfirm": "Möchtest Du den Snapshot \"{snapshotShortId}\" wirklich löschen?",
       "textDeleteRepositoryConfirm": "Sind Sie sicher, dieses Repository löschen zu wollen?",
       "totalFileSizeLabel": "Gesamt Dateigröße",
@@ -148,7 +149,30 @@
       "durationMinutes": "{value} Min.",
       "durationHours": "{value} Std."
     },
+    "run": {
+      "status": {
+        "waiting": "Wartet",
+        "running": "Läuft",
+        "succeeded": "Erfolgreich",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Übersprungen",
+        "aborted": "Abgebrochen",
+        "warning": "Mit Warnung"
+      },
+      "step": {
+        "queued": "Wartet auf Worker",
+        "waiting_for_lock": "Wartet auf laufenden Vorgang",
+        "pre_command": "Pre-Backup-Befehl",
+        "db_dump": "Datenbank-Dump",
+        "db_upload": "Dump sichern",
+        "files": "Dateien: Pfad {current}/{total}",
+        "check": "Repository prüfen",
+        "snapshots": "Snapshots & Statistik",
+        "post_command": "Post-Backup-Befehl"
+      }
+    },
     "create": {
+      "backupAlreadyQueued": "Für dieses Repository wartet oder läuft bereits ein Backup.",
       "errorTitle": "Speicherproblem aufgetreten",
       "createButtonLabel": "Neues Repository erstellen",
       "error-message": "Ein Fehler ist aufgetreten",
@@ -230,6 +254,7 @@
       "backupStarted": "Backup „{name}“ wurde gestartet.",
       "backupSucceeded": "Backup „{name}“ wurde erfolgreich abgeschlossen.",
       "backupFailed": "Backup „{name}“ ist fehlgeschlagen: {error}",
+      "backupDumpIncomplete": "Backup „{name}“ abgeschlossen, ungültige Datenbankobjekte wurden übersprungen: {warning}",
       "backupDumpFailed": "Backup „{name}“ wurde ohne vollständige Datenbank abgeschlossen: {error}",
       "restoreSucceeded": "Wiederherstellung von Snapshot „{snapshot}“ aus „{name}“ wurde erfolgreich abgeschlossen.",
       "restoreFailed": "Wiederherstellung von Snapshot „{snapshot}“ aus „{name}“ ist fehlgeschlagen: {error}",

@@ -75,6 +75,20 @@ class Settings implements SettingsInterface
     }
 
     /**
+     * Invalid views and triggers/routines/events with a missing DEFINER are left out of the database
+     * dump. A never saved setting counts as on.
+     */
+    public function isSkipInvalidObjectsEnabled(): bool
+    {
+        $value = $this->config->get(ConfigPath::CONFIG_PATH_SKIP_INVALID_OBJECTS->value);
+        if($value === null) {
+            return true;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
      * A hanging mysqldump would hold the global backup lock forever. Setting in minutes, never saved =
      * Defaults::DB_DUMP_TIMEOUT_MINUTES, 0 = no limit.
      */

@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.12.0]
+
+### Added
+- New setting `skipInvalidObjects` ("Skip invalid database objects", on by default). Invalid views
+  (error 1356 or 1449 on `SHOW COLUMNS`), which made the dump fail, are skipped. Triggers, procedures,
+  functions and events whose DEFINER does not exist (not in `mysql.user`) are removed from the dump. The
+  rest of the database is dumped completely. Routines and events are only checked when the mysqldump
+  options `--routines` / `--events` are active.
+- Companion file `<dump name>.skipped-objects.sql` next to the dump: it contains the definitions of the
+  skipped objects, every line commented out (not meant to be imported). Without skipped objects no
+  file is written and the mysqldump call is unchanged.
+- New backup run status `warning`: the files are backed up, but the database dump is incomplete
+  (skipped objects or a continued dump failure of the default connection). The check list shows
+  `database dump incomplete: ...` as warning and a warning notification is sent.
+- New flow builder trigger `mucki_facility.database_dump.incomplete` (`DatabaseDumpIncompleteEvent`).
+- A structured report per run (skipped objects with kind, name, error code and reason, no definitions)
+  is stored in the new column `muwa_backup_run.dump_report` (migration `Migration1795910400`).
+- The restore browser can download and delete the companion file `*.skipped-objects.sql`.
+
+### Changed
+- **Behaviour change (restore completeness):** with `skipInvalidObjects` on (default)
+  - dumps that used to fail because of an invalid view now succeed with a warning, the view is missing;
+  - triggers, procedures, functions and events with a missing DEFINER, which mysqldump dumped before
+    (it does not fail on them), are now **removed** from the dump. Their definitions are only in
+    `<dump name>.skipped-objects.sql`; restore them manually from there (after fixing the DEFINER), or
+    switch off `skipInvalidObjects` to keep them in the dump as before.
+  - Known consequence: if a removed function is used by a valid view, `CREATE VIEW` fails on restore. Views
+    are created at the end of the dump, after the data, so the data is already imported at that point.
+- `muckiware:db:dump` prints the warning (and a continued dump failure) on the CLI; the exit code is unchanged.
+- A continued dump failure of the default connection (`failOnDumpError` off) now ends the run with
+  `warning` instead of `succeeded`.
+- mysqldump errors are readable: `Dump failed: mysqldump exit code N: <message>` instead of a generic
+  text; the password is masked.
+
+### Added
+- Persistent backup run status in the repository list: new column "Backup status" shows a label
+  (waiting, running, succeeded, failed, aborted, skipped) and the current step (pre-command, database
+  dump, upload, files X/Y, check, snapshots, post-command). The list refreshes itself (every 5 s while
+  a run is active, otherwise every 30 s, paused while the browser tab is hidden) and reloads once when
+  a run finishes, so "Last check" and "Last backup" update without a page reload.
+- New table and read-only entity `muwa_backup_run` (the last 50 finished runs per repository are kept),
+  endpoint `GET /api/_action/muwa/backup/runs/status` and ACL `muwa_backup_run:read` for the viewer role.
+- Manual backups started while another backup is running are queued and show "Waiting for running
+  process"; they start on their own. Scheduled and CLI backups record runs as well (no queueing; a busy
+  lock marks the run as skipped).
+- Runs that were interrupted (worker killed) are detected and marked as aborted; runs waiting longer
+  than 6 hours are marked as skipped. This needs a non-expiring lock store shared by web and worker
+  (flock with the same temp directory); separate containers, `PrivateTmp`, database and Redis stores
+  (initial TTL 300 s) are not suitable. A run that was aborted by mistake is corrected by the owning
+  process when it finishes.
+- The list shows the step line only for waiting/running runs; failed, aborted and skipped runs show the
+  reason instead, and the list keeps its sorting and page when it reloads after a run ended.
+
+### Changed
+- Starting a backup for a repository that already has a waiting or running run is rejected with HTTP 409
+  (`MUWA_BACKUP_ALREADY_QUEUED`); the detail page shows a notification.
+- Failed backups are no longer retried by the Messenger: `CreateBackupHandler` does not throw any more.
+- A red restic check now marks the run as `failed` and sends the backupFailed notification; a failed
+  database dump still lets the run succeed but records the error text.
+
 ### [0.11.3]
 
 ### Added

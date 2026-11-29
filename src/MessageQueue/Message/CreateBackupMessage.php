@@ -15,5 +15,5 @@ use Shopware\Core\Framework\MessageQueue\AsyncMessageInterface;
 
 final readonly class CreateBackupMessage implements AsyncMessageInterface
 {
-    public function __construct(public string $repositoryId) {}
+    public function __construct(public string $repositoryId, public ?string $runId = null) {}
 }

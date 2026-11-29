@@ -7,6 +7,7 @@ use Psr\Log\LoggerInterface;
 
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Backup\BackupRunnerFactory;
+use MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter;
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Exception\InvalidBackupTypeException;
 use MuckiFacilityPlugin\Services\SettingsInterface;
@@ -31,7 +32,7 @@ class BackupRunnerFactoryTest extends TestCase
         $resolver->method('resolveForBackup')->willReturn($this->createTarget());
         $servicesCliOutput = $this->createMock(ServicesCliOutput::class);
 
-        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver);
+        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver, $this->createMock(SkippedObjectsWriter::class));
         $createBackup = new BackupRepositorySettings();
         $createBackup->setBackupType(BackupTypes::COMPLETE_DATABASE_SINGLE_FILE->value);
         $runner = $backupFactory->createBackupRunner($createBackup);
@@ -51,7 +52,7 @@ class BackupRunnerFactoryTest extends TestCase
         $resolver->method('resolveForBackup')->willReturn($this->createTarget());
         $servicesCliOutput = $this->createMock(ServicesCliOutput::class);
 
-        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver);
+        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver, $this->createMock(SkippedObjectsWriter::class));
         $createBackup = new BackupRepositorySettings();
         $createBackup->setBackupType(BackupTypes::COMPLETE_DATABASE_SEPARATE_FILES->value);
         $runner = $backupFactory->createBackupRunner($createBackup);
@@ -74,7 +75,7 @@ class BackupRunnerFactoryTest extends TestCase
         $resolver->method('resolveForBackup')->willReturn($this->createTarget());
         $servicesCliOutput = $this->createMock(ServicesCliOutput::class);
 
-        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver);
+        $backupFactory = new BackupRunnerFactory($logger, $settings, $servicesCliOutput, $resolver, $this->createMock(SkippedObjectsWriter::class));
         $createBackup = new BackupRepositorySettings();
         $createBackup->setBackupType('test');
         $runner = $backupFactory->createBackupRunner($createBackup);
@@ -95,7 +96,8 @@ class BackupRunnerFactoryTest extends TestCase
             $this->createMock(LoggerInterface::class),
             $this->createMock(SettingsInterface::class),
             $this->createMock(ServicesCliOutput::class),
-            $resolver
+            $resolver,
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         $createBackup->setBackupType(BackupTypes::COMPLETE_DATABASE_SINGLE_FILE->value);
@@ -120,7 +122,8 @@ class BackupRunnerFactoryTest extends TestCase
             $this->createMock(LoggerInterface::class),
             $this->createMock(SettingsInterface::class),
             $this->createMock(ServicesCliOutput::class),
-            $resolver
+            $resolver,
+            $this->createMock(SkippedObjectsWriter::class)
         );
         $createBackup = new BackupRepositorySettings();
         $createBackup->setBackupType(BackupTypes::FILES->value);

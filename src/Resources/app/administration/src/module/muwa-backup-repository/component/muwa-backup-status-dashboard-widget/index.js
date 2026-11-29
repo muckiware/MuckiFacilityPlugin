@@ -13,6 +13,8 @@ const CONFIG_KEY_SHOW_WIDGET = `${CONFIG_DOMAIN}.showDashboardWidget`;
 // Last line of a successful `restic check`, see muckiware/restic integration tests.
 // Same rule as PHP `Core\CheckStatus::isHealthy()`: case-insensitive "contains".
 const CHECK_STATUS_SUCCESS = 'no errors were found';
+// Same prefix as PHP `Services\Backup::DUMP_INCOMPLETE_PREFIX` (without the trailing ": ").
+const CHECK_STATUS_WARNING_PREFIX = 'database dump incomplete';
 const CHECK_STATUS_ERROR_PATTERN = /error|fatal|fail/i;
 
 /**
@@ -153,6 +155,9 @@ Component.register('muwa-backup-status-dashboard-widget', {
             }
             if (this.isHealthyCheckStatus(item.checkStatus)) {
                 return 'success';
+            }
+            if (item.checkStatus.trim().toLowerCase().startsWith(CHECK_STATUS_WARNING_PREFIX)) {
+                return 'warning';
             }
             if (CHECK_STATUS_ERROR_PATTERN.test(item.checkStatus)) {
                 return 'danger';

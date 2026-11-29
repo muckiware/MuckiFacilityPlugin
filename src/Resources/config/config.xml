@@ -25,6 +25,14 @@
             <helpText lang="de-DE">Nur für die Standard-Datenbankverbindung (eigene Verbindungen brechen immer ab). Aus: das Backup läuft ohne Datenbank weiter, der Lauf wird mit einem roten Check-Eintrag markiert.</helpText>
             <defaultValue>false</defaultValue>
         </input-field>
+        <input-field type="bool">
+            <name>skipInvalidObjects</name>
+            <label>Skip invalid database objects</label>
+            <label lang="de-DE">Ungültige Datenbankobjekte überspringen</label>
+            <helpText>Invalid views, which made the dump fail, are skipped. Triggers, routines and events with a missing DEFINER, which were dumped before, are removed from the dump. Their definitions are only saved in the companion file .skipped-objects.sql (restore them manually from there), and the run ends with a warning. Off: invalid views make the dump fail, objects with a missing DEFINER stay in the dump.</helpText>
+            <helpText lang="de-DE">Ungültige Views, an denen der Dump scheiterte, werden übersprungen. Trigger, Routinen und Events mit fehlendem DEFINER, die bisher im Dump waren, werden aus dem Dump entfernt. Ihre Definition steht nur noch in der Begleitdatei .skipped-objects.sql (von dort manuell wiederherstellen), der Lauf endet mit Warnung. Aus: ungültige Views lassen den Dump scheitern, Objekte mit fehlendem DEFINER bleiben im Dump.</helpText>
+            <defaultValue>true</defaultValue>
+        </input-field>
         <input-field type="int">
             <name>dbDumpTimeout</name>
             <label>Maximum runtime of a database dump (minutes)</label>

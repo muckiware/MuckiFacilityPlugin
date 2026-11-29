@@ -16,6 +16,10 @@ use Psr\Log\LoggerInterface;
 
 use MuckiFacilityPlugin\Backup\Database\CompleteFileRunner;
 use MuckiFacilityPlugin\Backup\Database\DumpArchiver;
+use MuckiFacilityPlugin\Backup\Database\InspectingDatabaseDumperInterface;
+use MuckiFacilityPlugin\Entity\DatabaseInspection;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
+use MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 use MuckiFacilityPlugin\Backup\Database\DatabaseDumperInterface;
@@ -47,7 +51,8 @@ class CompleteFileRunnerTest extends TestCase
             $settings,
             $createBackup,
             $this->createTarget(),
-            $this->createMock(DumpArchiver::class)
+            $this->createMock(DumpArchiver::class),
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         static::assertSame(
@@ -72,7 +77,8 @@ class CompleteFileRunnerTest extends TestCase
             $settings,
             new BackupRepositorySettings(),
             $this->createTarget(),
-            $this->createMock(DumpArchiver::class)
+            $this->createMock(DumpArchiver::class),
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         static::assertSame(
@@ -97,7 +103,8 @@ class CompleteFileRunnerTest extends TestCase
             $settings,
             $createBackup,
             $this->createTarget(),
-            $this->createMock(DumpArchiver::class)
+            $this->createMock(DumpArchiver::class),
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         static::assertSame(
@@ -121,7 +128,8 @@ class CompleteFileRunnerTest extends TestCase
             $this->createSettings(true),
             new BackupRepositorySettings(),
             $this->createTarget($dumper, true),
-            $archiver
+            $archiver,
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         $runner->createBackupData();
@@ -139,7 +147,8 @@ class CompleteFileRunnerTest extends TestCase
             $this->createSettings(false),
             new BackupRepositorySettings(),
             $this->createTarget($dumper, false, 'Reporting'),
-            $this->createMock(DumpArchiver::class)
+            $this->createMock(DumpArchiver::class),
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         try {
@@ -165,10 +174,164 @@ class CompleteFileRunnerTest extends TestCase
             $this->createSettings(true),
             new BackupRepositorySettings(),
             $this->createTarget($dumper, true),
-            $archiver
+            $archiver,
+            $this->createMock(SkippedObjectsWriter::class)
         );
 
         $runner->createBackupData();
+    }
+
+    public function testInspectingDumperWritesCompanionFileAndReport(): void
+    {
+        $inspection = $this->createInspection(['a'], true);
+        $dumper = $this->createMock(InspectingDatabaseDumperInterface::class);
+        $dumper->method('inspect')->willReturn($inspection);
+        $dumper->expects(static::never())->method('dump');
+        $dumper->expects(static::once())
+            ->method('dumpInspected')
+            ->with(
+                static::isInstanceOf(ResolvedDatabaseConnection::class),
+                '/dump/'.self::DATE_TIMESTAMP.'_shopware.backup.sql',
+                $inspection
+            );
+        $writer = $this->createMock(SkippedObjectsWriter::class);
+        $writer->expects(static::once())
+            ->method('write')
+            ->with('/dump', self::DATE_TIMESTAMP.'_shopware', $inspection)
+            ->willReturn('/dump/'.self::DATE_TIMESTAMP.'_shopware.skipped-objects.sql');
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, true),
+            $this->createMock(DumpArchiver::class),
+            $writer
+        );
+        $runner->createBackupData();
+
+        static::assertNotNull($runner->getDumpReport());
+        static::assertSame(self::DATE_TIMESTAMP.'_shopware.skipped-objects.sql', $runner->getDumpReport()->getCompanionFile());
+        static::assertCount(1, $runner->getDumpReport()->getSkippedObjects());
+        static::assertSame([], $runner->getDumpFailures());
+    }
+
+    public function testLegacyDumperKeepsOldPathAndHasNoReport(): void
+    {
+        $dumper = $this->createMock(DatabaseDumperInterface::class);
+        $dumper->expects(static::once())->method('dump');
+        $writer = $this->createMock(SkippedObjectsWriter::class);
+        $writer->expects(static::never())->method('write');
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, true),
+            $this->createMock(DumpArchiver::class),
+            $writer
+        );
+        $runner->createBackupData();
+
+        static::assertNull($runner->getDumpReport());
+    }
+
+    public function testOwnConnectionDoesNotAbortOnSkippedObjects(): void
+    {
+        $inspection = $this->createInspection(['a'], true);
+        $dumper = $this->createMock(InspectingDatabaseDumperInterface::class);
+        $dumper->method('inspect')->willReturn($inspection);
+        $writer = $this->createMock(SkippedObjectsWriter::class);
+        $writer->method('write')->willReturn('/dump/x.skipped-objects.sql');
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, false, 'Reporting'),
+            $this->createMock(DumpArchiver::class),
+            $writer
+        );
+        $runner->createBackupData();
+
+        static::assertFalse($runner->getDumpReport()?->isEmpty());
+    }
+
+    public function testDumpFailureAfterInspectionKeepsReportWithoutCompanionFile(): void
+    {
+        $inspection = $this->createInspection(['a'], true);
+        $dumper = $this->createMock(InspectingDatabaseDumperInterface::class);
+        $dumper->method('inspect')->willReturn($inspection);
+        $dumper->method('dumpInspected')->willThrowException(new DatabaseBackupFailedException('Dump failed:boom'));
+        $writer = $this->createMock(SkippedObjectsWriter::class);
+        $writer->expects(static::never())->method('write');
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, true),
+            $this->createMock(DumpArchiver::class),
+            $writer
+        );
+        $runner->createBackupData();
+
+        static::assertSame(['Dump failed:boom'], $runner->getDumpFailures());
+        static::assertNotNull($runner->getDumpReport());
+        static::assertNull($runner->getDumpReport()->getCompanionFile());
+        static::assertCount(1, $runner->getDumpReport()->getSkippedObjects());
+    }
+
+    public function testInspectionFailureLeavesReportNull(): void
+    {
+        $dumper = $this->createMock(InspectingDatabaseDumperInterface::class);
+        $dumper->method('inspect')->willThrowException(new DatabaseBackupFailedException('Inspect failed'));
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, true),
+            $this->createMock(DumpArchiver::class),
+            $this->createMock(SkippedObjectsWriter::class)
+        );
+        $runner->createBackupData();
+
+        static::assertSame(['Inspect failed'], $runner->getDumpFailures());
+        static::assertNull($runner->getDumpReport());
+    }
+
+    public function testCompanionWriteFailureIsADumpFailure(): void
+    {
+        $inspection = $this->createInspection(['a'], true);
+        $dumper = $this->createMock(InspectingDatabaseDumperInterface::class);
+        $dumper->method('inspect')->willReturn($inspection);
+        $writer = $this->createMock(SkippedObjectsWriter::class);
+        $writer->method('write')->willThrowException(new \RuntimeException('disk full'));
+
+        $runner = new CompleteFileRunner(
+            $this->createMock(LoggerInterface::class),
+            $this->createSettings(false),
+            new BackupRepositorySettings(),
+            $this->createTarget($dumper, true),
+            $this->createMock(DumpArchiver::class),
+            $writer
+        );
+        $runner->createBackupData();
+
+        static::assertSame(['Cannot write skipped objects file: disk full'], $runner->getDumpFailures());
+    }
+
+    /**
+     * @param array<int, string> $tables
+     */
+    private function createInspection(array $tables, bool $withSkippedView): DatabaseInspection
+    {
+        $skipped = $withSkippedView
+            ? [new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_VIEW, 'frontend', 1449, 'definer missing')]
+            : [];
+
+        return new DatabaseInspection('shopware', $tables, $skipped, true);
     }
 
     private function createSettings(bool $compress): SettingsInterface

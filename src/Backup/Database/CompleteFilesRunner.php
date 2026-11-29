@@ -18,21 +18,26 @@ use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Entity\DatabaseBackupTarget;
+use MuckiFacilityPlugin\Entity\DatabaseInspection;
+use MuckiFacilityPlugin\Entity\DumpReport;
 use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 
-class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface
+class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface, DumpWarningAwareInterface
 {
     /**
      * @var array<int, string>
      */
     protected array $dumpFailures = [];
 
+    protected ?DumpReport $dumpReport = null;
+
     public function __construct(
         protected LoggerInterface $logger,
         protected SettingsInterface $pluginSettings,
         protected BackupRepositorySettings $createBackup,
         protected DatabaseBackupTarget $target,
-        protected DumpArchiver $dumpArchiver
+        protected DumpArchiver $dumpArchiver,
+        protected SkippedObjectsWriter $skippedObjectsWriter
     ) {}
 
     /**
@@ -43,10 +48,17 @@ class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface
         $connection = $this->target->getConnection();
         $dumper = $this->target->getDumper();
         $isCompressDbBackupEnabled = $this->pluginSettings->isCompressDbBackupEnabled();
+        $inspection = null;
         $this->dumpFailures = [];
+        $this->dumpReport = null;
 
         try {
-            $tables = $dumper->listTables($connection);
+            if ($dumper instanceof InspectingDatabaseDumperInterface) {
+                $inspection = $dumper->inspect($connection);
+                $tables = $inspection->getDumpableTables();
+            } else {
+                $tables = $dumper->listTables($connection);
+            }
         } catch (DatabaseBackupFailedException $e) {
             $this->handleFailure($e);
             return;
@@ -55,22 +67,59 @@ class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface
         // The default connection's table list swallows database errors and returns nothing; a backup
         // without a single table must never pass as a successful database dump.
         if ($tables === []) {
-            $this->handleFailure(new DatabaseBackupFailedException('Cannot list tables: no tables found in the database'));
+            $this->handleFailure(
+                new DatabaseBackupFailedException('Cannot list tables: no tables found in the database'),
+                $inspection
+            );
             return;
         }
 
         foreach ($tables as $table) {
             try {
                 $dumpFile = $this->createBackupFileName($table, true);
-                $dumper->dump($connection, $dumpFile, [$table]);
+                if ($dumper instanceof InspectingDatabaseDumperInterface && $inspection !== null) {
+                    $dumper->dumpInspected($connection, $dumpFile, $inspection, [$table]);
+                } else {
+                    $dumper->dump($connection, $dumpFile, [$table]);
+                }
 
                 if($isCompressDbBackupEnabled) {
                     $this->dumpArchiver->archive($dumpFile);
                 }
             } catch (DatabaseBackupFailedException $e) {
-                $this->handleFailure($e);
+                $this->handleFailure($e, $inspection);
             }
         }
+
+        if ($inspection !== null) {
+            $this->finishInspected($inspection);
+        }
+    }
+
+    /**
+     * Writes the companion file once per run and sets the report.
+     *
+     * @throws DatabaseBackupFailedException
+     */
+    protected function finishInspected(DatabaseInspection $inspection): void
+    {
+        $companionPath = null;
+        try {
+            $basePath = substr(
+                $this->createBackupFileName($inspection->getDatabaseName(), true),
+                0,
+                -strlen('.backup.sql')
+            );
+            $companionPath = $this->skippedObjectsWriter->write(dirname($basePath), basename($basePath), $inspection);
+        } catch (\RuntimeException $e) {
+            $this->handleFailure(
+                new DatabaseBackupFailedException('Cannot write skipped objects file: ' . $e->getMessage(), 0, $e),
+                $inspection
+            );
+            return;
+        }
+
+        $this->dumpReport = DumpReport::fromInspection($inspection, $companionPath);
     }
 
     /**
@@ -78,7 +127,7 @@ class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface
      *
      * @throws DatabaseBackupFailedException
      */
-    protected function handleFailure(DatabaseBackupFailedException $e): void
+    protected function handleFailure(DatabaseBackupFailedException $e, ?DatabaseInspection $inspection = null): void
     {
         if(!$this->target->isDefault()) {
             throw new DatabaseBackupFailedException(sprintf(
@@ -89,6 +138,14 @@ class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface
         }
         $this->dumpFailures[] = $e->getMessage();
         $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+        if ($inspection !== null && $this->dumpReport === null) {
+            $this->dumpReport = DumpReport::fromInspection($inspection, null);
+        }
+    }
+
+    public function getDumpReport(): ?DumpReport
+    {
+        return $this->dumpReport;
     }
 
     public function getDumpFailures(): array

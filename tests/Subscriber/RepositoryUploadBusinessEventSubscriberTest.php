@@ -25,7 +25,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class RepositoryUploadBusinessEventSubscriberTest extends TestCase
 {
-    public function testSubscriberRegistersBothEvents(): void
+    public function testSubscriberRegistersAllFourEvents(): void
     {
         $connection = $this->createMock(Connection::class);
         $collector = new BusinessEventCollector(new BusinessEventRegistry(), new EventDispatcher(), $connection);
@@ -41,5 +41,7 @@ class RepositoryUploadBusinessEventSubscriberTest extends TestCase
         static::assertTrue($response->has(RepositoryUploadFailedEvent::EVENT_NAME));
         static::assertSame(RepositoryUploadFailedEvent::class, $response->get(RepositoryUploadFailedEvent::EVENT_NAME)->getClass());
         static::assertTrue($response->has(\MuckiFacilityPlugin\Events\DatabaseDumpFailedEvent::EVENT_NAME));
+        static::assertTrue($response->has(\MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent::EVENT_NAME));
+        static::assertCount(4, $response);
     }
 }

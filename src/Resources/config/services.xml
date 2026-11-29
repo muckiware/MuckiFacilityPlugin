@@ -9,6 +9,13 @@
         <service id="MuckiFacilityPlugin\Controller\BackupController" public="true">
             <argument type="service" id="messenger.default_bus"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
+        <service id="MuckiFacilityPlugin\Controller\BackupRunController" public="true">
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>
@@ -114,12 +121,17 @@
         <service id="MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition">
             <tag name="shopware.entity.definition" entity="muwa_backup_repository_uploads" />
         </service>
+        <service id="MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition">
+            <tag name="shopware.entity.definition" entity="muwa_backup_run" />
+        </service>
 
         <service id="MuckiFacilityPlugin\Backup\BackupRunnerFactory">
             <argument type="service" id="Psr\Log\LoggerInterface"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\DatabaseConnectionResolver"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Database\DatabaseHelper">
             <argument type="service" id="Psr\Log\LoggerInterface"/>
@@ -152,6 +164,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <tag name="console.command"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
@@ -292,7 +305,14 @@
         <service id="MuckiFacilityPlugin\Backup\Database\MysqlDatabaseDumper">
             <argument type="service" id="MuckiFacilityPlugin\Core\Database\Database"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\MysqlObjectInspector"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\DumpObjectFilter"/>
         </service>
+        <service id="MuckiFacilityPlugin\Backup\Database\MysqlObjectInspector">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Backup\Database\DumpObjectFilter"/>
+        <service id="MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter"/>
         <service id="MuckiFacilityPlugin\Subscriber\MysqlDatabaseConnectionSubscriber">
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\DatabasePasswordResolver"/>
@@ -336,6 +356,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\RepositoryStats"/>
             <argument type="service" id="event_dispatcher"/>
             <argument type="service" id="messenger.default_bus"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\BatchFileUploader">
             <argument type="service" id="kernel"/>
@@ -350,6 +371,7 @@
         </service>
         <service id="MuckiFacilityPlugin\Subscriber\BackupCommandSubscriber">
             <argument type="service" id="MuckiFacilityPlugin\Services\BackupCommandExecutor"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <tag name="kernel.event_subscriber"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\RepositoryStats" public="true">
@@ -420,6 +442,10 @@
 
         <service id="MuckiFacilityPlugin\MessageQueue\Handler\CreateBackupHandler">
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
+            <argument type="service" id="messenger.default_bus"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
             <tag name="messenger.message_handler"/>
         </service>
         <service id="MuckiFacilityPlugin\MessageQueue\Handler\RestoreSnapshotHandler">
@@ -483,6 +509,12 @@
             <tag name="kernel.event_subscriber"/>
         </service>
 
+        <service id="MuckiFacilityPlugin\BackupRun\BackupRunTracker" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="lock.factory"/>
+            <argument type="service" id="logger"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
+        </service>
         <service id="MuckiFacilityPlugin\Schedule\ScheduleCalculator"/>
         <service id="MuckiFacilityPlugin\Schedule\ScheduleConfiguration">
             <argument type="service" id="Doctrine\DBAL\Connection"/><argument type="service" id="MuckiFacilityPlugin\Schedule\ScheduleCalculator"/>
@@ -494,6 +526,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Backup"/>
             <argument type="service" id="lock.factory"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\AdminNotification"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Schedule\DueScheduleDispatcher">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
@@ -507,6 +540,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupExecution"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <tag name="messenger.message_handler"/>
         </service>
         <service id="MuckiFacilityPlugin\Schedule\Task\DispatchBackupSchedulesTask"><tag name="shopware.scheduled.task"/></service>

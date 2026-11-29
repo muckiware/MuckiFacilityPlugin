@@ -14,6 +14,7 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_backup_repository_snapshots:read',
                 'muwa_backup_repository_stats:read',
                 'muwa_backup_repository_uploads:read',
+                'muwa_backup_run:read',
                 'muwa_database_connection:read',
                 'muwa_s3_connection:read',
             ],

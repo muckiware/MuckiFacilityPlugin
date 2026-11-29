@@ -12,16 +12,22 @@
 namespace MuckiFacilityPlugin\tests\Backup\Database;
 
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Spatie\DbDumper\Databases\MySql;
 use Spatie\DbDumper\Exceptions\CannotStartDump;
 use Spatie\DbDumper\Exceptions\DumpFailed;
 use Symfony\Component\Process\Process;
 
+use MuckiFacilityPlugin\Backup\Database\DumpObjectFilter;
+use MuckiFacilityPlugin\Backup\Database\InspectionOptions;
+use MuckiFacilityPlugin\Backup\Database\MuwaMySql;
 use MuckiFacilityPlugin\Backup\Database\MysqlDatabaseDumper;
+use MuckiFacilityPlugin\Backup\Database\MysqlObjectInspector;
 use MuckiFacilityPlugin\Core\Database\Database as CoreDatabase;
+use MuckiFacilityPlugin\Entity\DatabaseInspection;
 use MuckiFacilityPlugin\Entity\ResolvedDatabaseConnection;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
 use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 
@@ -222,7 +228,7 @@ class MysqlDatabaseDumperTest extends TestCase
         $spatieDumper = $this->createSpatieMock();
         $arguments = [];
         $spatieDumper->method('addExtraOption')->willReturnCallback(
-            function (string $argument) use (&$arguments, $spatieDumper): MySql {
+            function (string $argument) use (&$arguments, $spatieDumper): MuwaMySql {
                 $arguments[] = $argument;
                 return $spatieDumper;
             }
@@ -262,7 +268,7 @@ class MysqlDatabaseDumperTest extends TestCase
             'mysql', 'db.example.org', 3307, 'shop', 'backup', self::PASSWORD,
             [MysqlDatabaseDumper::EXTRA_DUMP_OPTIONS => ['hexBlob', '--routines; touch pwned', 'routines']]
         );
-        $dumper = $this->createDumperWithSpatie(MySql::create()->setDumpBinaryPath($this->createArgumentEchoMysqldump()));
+        $dumper = $this->createDumperWithSpatie(MuwaMySql::create()->setDumpBinaryPath($this->createArgumentEchoMysqldump()));
         $dumper->dump($connection, $dumpDir . '/shop.sql');
 
         $arguments = (string) file_get_contents($dumpDir . '/shop.sql');
@@ -300,7 +306,7 @@ class MysqlDatabaseDumperTest extends TestCase
 
         $settings = $this->createMock(SettingsInterface::class);
         $settings->method('getDbDumpTimeout')->willReturn(1);
-        $dumper = $this->createDumperWithSpatie(MySql::create()->setDumpBinaryPath($binDir), $settings);
+        $dumper = $this->createDumperWithSpatie(MuwaMySql::create()->setDumpBinaryPath($binDir), $settings);
 
         $start = microtime(true);
         try {
@@ -333,7 +339,7 @@ class MysqlDatabaseDumperTest extends TestCase
 
     public function testShellReceivesOnlyGeneratedPartialFileName(): void
     {
-        $spatieDumper = $this->createMock(MySql::class);
+        $spatieDumper = $this->createMock(MuwaMySql::class);
         $spatieDumper->expects(static::once())
             ->method('getProcess')
             ->with(static::matchesRegularExpression('/^\.muwa-dump-[0-9a-f]{16}\.partial$/'))
@@ -355,7 +361,7 @@ class MysqlDatabaseDumperTest extends TestCase
         $dumpDir = $this->workDir . '/dump $(touch pwned-a) `touch pwned-b`';
         mkdir($dumpDir);
 
-        $dumper = $this->createDumperWithSpatie(MySql::create()->setDumpBinaryPath($this->createFakeMysqldump(0)));
+        $dumper = $this->createDumperWithSpatie(MuwaMySql::create()->setDumpBinaryPath($this->createFakeMysqldump(0)));
         $dumper->dump($this->createOwnConnection(), $dumpDir . '/shop.sql');
 
         static::assertSame(['shop.sql'], array_values(array_diff(scandir($dumpDir) ?: [], ['.', '..'])));
@@ -367,7 +373,7 @@ class MysqlDatabaseDumperTest extends TestCase
         $dumpDir = $this->workDir . '/dump';
         mkdir($dumpDir);
 
-        $dumper = $this->createDumperWithSpatie(MySql::create()->setDumpBinaryPath($this->createFakeMysqldump(2)));
+        $dumper = $this->createDumperWithSpatie(MuwaMySql::create()->setDumpBinaryPath($this->createFakeMysqldump(2)));
 
         try {
             $dumper->dump($this->createOwnConnection(), $dumpDir . '/shop.sql');
@@ -380,12 +386,299 @@ class MysqlDatabaseDumperTest extends TestCase
         static::assertSame([], array_values(array_diff(scandir($dumpDir) ?: [], ['.', '..'])));
     }
 
+    public function testDumpInspectedPassesIgnoredViewsToOptionFile(): void
+    {
+        $spatieDumper = $this->createSpatieMock();
+        $spatieDumper->expects(static::once())->method('setIgnoredObjects')->with('shopware', ['frontend']);
+
+        $filter = $this->createMock(DumpObjectFilter::class);
+        $filter->expects(static::never())->method('remove');
+
+        $inspection = new DatabaseInspection('shopware', ['product'], [
+            new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_VIEW, 'frontend', 1356, 'invalid view'),
+        ], true);
+
+        $this->createDumperWithSpatie($spatieDumper, null, $filter)
+            ->dumpInspected($this->createDefaultConnection(), $this->workDir . '/dump.sql', $inspection);
+
+        static::assertSame(['dump.sql'], $this->listWorkDir());
+    }
+
+    public function testDumpWithoutSkippedObjectsNeverTouchesIgnoreListOrFilter(): void
+    {
+        $spatieDumper = $this->createSpatieMock();
+        $spatieDumper->expects(static::never())->method('setIgnoredObjects');
+
+        $filter = $this->createMock(DumpObjectFilter::class);
+        $filter->expects(static::never())->method('remove');
+
+        $this->createDumperWithSpatie($spatieDumper, null, $filter)
+            ->dump($this->createDefaultConnection(), $this->workDir . '/dump.sql');
+
+        static::assertSame("-- dump", file_get_contents($this->workDir . '/dump.sql'));
+    }
+
+    public function testInvalidViewNameFailsTheDumpWithoutRunningMysqldump(): void
+    {
+        $spatieDumper = $this->createSpatieMock();
+        $spatieDumper->method('setIgnoredObjects')->willThrowException(
+            new \InvalidArgumentException('Name contains characters that are not allowed in a mysqldump option file')
+        );
+        $spatieDumper->expects(static::never())->method('getProcess');
+
+        $inspection = new DatabaseInspection('shopware', [], [
+            new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_VIEW, "bad\nview", 1356, 'invalid view'),
+        ], true);
+
+        try {
+            $this->createDumperWithSpatie($spatieDumper)
+                ->dumpInspected($this->createDefaultConnection(), $this->workDir . '/dump.sql', $inspection);
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame(
+                'Dump failed: Name contains characters that are not allowed in a mysqldump option file',
+                $e->getMessage()
+            );
+        }
+        static::assertSame([], $this->listWorkDir());
+    }
+
+    public function testOrphanObjectsAreRemovedAndMissingRemovalFailsTheDump(): void
+    {
+        $trigger = new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_TRIGGER, 'trg_orphan', 1449, 'missing definer', null, 'product');
+        $event = new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_EVENT, 'ev_orphan', 1449, 'missing definer');
+        $inspection = new DatabaseInspection('shop', ['product'], [$trigger, $event], true);
+
+        $filter = $this->createMock(DumpObjectFilter::class);
+        $filter->expects(static::once())
+            ->method('remove')
+            ->with(static::matchesRegularExpression('~/\.muwa-dump-[0-9a-f]{16}\.partial$~'), [$trigger, $event])
+            ->willReturn([$event]);
+
+        try {
+            $this->createDumperWithSpatie($this->createSpatieMock(), null, $filter)
+                ->dumpInspected($this->createOwnConnection(), $this->workDir . '/shop.sql', $inspection);
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame('Dump failed: could not remove trigger trg_orphan from dump', $e->getMessage());
+        }
+
+        static::assertSame([], $this->listWorkDir());
+    }
+
+    public function testRemovedOrphanObjectsLeaveTheFilteredDump(): void
+    {
+        $trigger = new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_TRIGGER, 'trg_orphan', 1449, 'missing definer', null, 'product');
+        $inspection = new DatabaseInspection('shop', ['product'], [$trigger], true);
+
+        $filter = $this->createMock(DumpObjectFilter::class);
+        $filter->expects(static::once())->method('remove')->willReturn([$trigger]);
+
+        $this->createDumperWithSpatie($this->createSpatieMock(), null, $filter)
+            ->dumpInspected($this->createOwnConnection(), $this->workDir . '/shop.sql', $inspection);
+
+        static::assertSame(['shop.sql'], $this->listWorkDir());
+    }
+
+    public function testFilterIoErrorFailsTheDumpWithMaskedMessage(): void
+    {
+        $trigger = new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_TRIGGER, 'trg_orphan', 1449, 'missing definer', null, 'product');
+        $inspection = new DatabaseInspection('shop', ['product'], [$trigger], true);
+
+        $filter = $this->createMock(DumpObjectFilter::class);
+        $filter->method('remove')->willThrowException(new \RuntimeException('disk full ' . self::PASSWORD));
+
+        try {
+            $this->createDumperWithSpatie($this->createSpatieMock(), null, $filter)
+                ->dumpInspected($this->createOwnConnection(), $this->workDir . '/shop.sql', $inspection);
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame('Dump failed: disk full ***', $e->getMessage());
+        }
+
+        static::assertSame([], $this->listWorkDir());
+    }
+
+    public function testDumpFailureMessageUsesMysqldumpErrorOutput(): void
+    {
+        $dumpDir = $this->workDir . '/dump';
+        mkdir($dumpDir);
+        $error = "mysqldump: Couldn't execute 'SHOW FIELDS FROM `frontend`': View 'shopware.frontend' references invalid table(s) (1356)";
+
+        $dumper = $this->createDumperWithSpatie(
+            MuwaMySql::create()->setDumpBinaryPath($this->createFailingMysqldump(2, [
+                'mysqldump: [Warning] Using a password on the command line interface can be insecure.',
+                '',
+                $error,
+            ]))
+        );
+
+        try {
+            $dumper->dump($this->createOwnConnection(), $dumpDir . '/shop.sql');
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame('Dump failed: mysqldump exit code 2: ' . $error, $e->getMessage());
+        }
+
+        static::assertSame([], array_values(array_diff(scandir($dumpDir) ?: [], ['.', '..'])));
+    }
+
+    public function testDumpFailureWithoutErrorOutputNamesOnlyTheExitCode(): void
+    {
+        $dumpDir = $this->workDir . '/dump';
+        mkdir($dumpDir);
+
+        $dumper = $this->createDumperWithSpatie(MuwaMySql::create()->setDumpBinaryPath($this->createFakeMysqldump(3)));
+
+        try {
+            $dumper->dump($this->createOwnConnection(), $dumpDir . '/shop.sql');
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame('Dump failed: mysqldump exit code 3', $e->getMessage());
+        }
+    }
+
+    public function testDumpFailureErrorOutputIsMasked(): void
+    {
+        $dumpDir = $this->workDir . '/dump';
+        mkdir($dumpDir);
+
+        $dumper = $this->createDumperWithSpatie(
+            MuwaMySql::create()->setDumpBinaryPath($this->createFailingMysqldump(2, ['access denied ' . self::PASSWORD]))
+        );
+
+        try {
+            $dumper->dump($this->createOwnConnection(), $dumpDir . '/shop.sql');
+            static::fail('dump should have thrown');
+        } catch (DatabaseBackupFailedException $e) {
+            static::assertSame('Dump failed: mysqldump exit code 2: access denied ***', $e->getMessage());
+        }
+    }
+
+    public function testInspectUsesSystemConnectionForDefaultConnection(): void
+    {
+        $systemConnection = $this->createMock(Connection::class);
+        $coreDatabase = $this->createMock(CoreDatabase::class);
+        $coreDatabase->expects(static::once())->method('getConnection')->willReturn($systemConnection);
+
+        $expected = DatabaseInspection::empty('shopware');
+        $inspector = $this->createMock(MysqlObjectInspector::class);
+        $inspector->expects(static::once())
+            ->method('inspect')
+            ->with($systemConnection, 'shopware', static::isInstanceOf(InspectionOptions::class))
+            ->willReturn($expected);
+
+        $dumper = $this->getMockBuilder(MysqlDatabaseDumper::class)
+            ->setConstructorArgs([$coreDatabase, null, $inspector])
+            ->onlyMethods(['createConnection'])
+            ->getMock();
+        $dumper->expects(static::never())->method('createConnection');
+
+        static::assertSame($expected, $dumper->inspect($this->createDefaultConnection()));
+    }
+
+    public function testInspectUsesShortLivedConnectionForOwnConnection(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(static::once())->method('close');
+        $coreDatabase = $this->createMock(CoreDatabase::class);
+        $coreDatabase->expects(static::never())->method('getConnection');
+
+        $inspector = $this->createMock(MysqlObjectInspector::class);
+        $inspector->expects(static::once())
+            ->method('inspect')
+            ->with($connection, 'shop')
+            ->willReturn(DatabaseInspection::empty('shop'));
+
+        $dumper = $this->getMockBuilder(MysqlDatabaseDumper::class)
+            ->setConstructorArgs([$coreDatabase, null, $inspector])
+            ->onlyMethods(['createConnection'])
+            ->getMock();
+        $dumper->method('createConnection')->willReturn($connection);
+
+        $dumper->inspect($this->createOwnConnection());
+    }
+
+    public function testInspectionErrorsAreWrappedAndMaskedForBothConnections(): void
+    {
+        $coreDatabase = $this->createMock(CoreDatabase::class);
+        $coreDatabase->method('getConnection')->willReturn($this->createMock(Connection::class));
+        $inspector = $this->createMock(MysqlObjectInspector::class);
+        $inspector->method('inspect')->willThrowException(new \RuntimeException('denied ' . self::PASSWORD));
+
+        $dumper = $this->getMockBuilder(MysqlDatabaseDumper::class)
+            ->setConstructorArgs([$coreDatabase, null, $inspector])
+            ->onlyMethods(['createConnection'])
+            ->getMock();
+        $dumper->method('createConnection')->willReturn($this->createMock(Connection::class));
+
+        $ownConnection = $this->createOwnConnection();
+        $defaultConnection = new ResolvedDatabaseConnection(
+            'mysql', 'database', 3306, 'shopware', 'root', self::PASSWORD, [],
+            'mysql://root:' . self::PASSWORD . '@database:3306/shopware'
+        );
+        foreach ([$ownConnection, $defaultConnection] as $connection) {
+            try {
+                $dumper->inspect($connection);
+                static::fail('inspect should have thrown');
+            } catch (DatabaseBackupFailedException $e) {
+                static::assertSame('Inspection failed: denied ***', $e->getMessage());
+                static::assertNull($e->getPrevious());
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    #[DataProvider('inspectionOptionsProvider')]
+    public function testInspectionOptionsFollowDumpOptionsAndSetting(
+        array $extra,
+        ?bool $skipSetting,
+        InspectionOptions $expected
+    ): void {
+        $settings = null;
+        if ($skipSetting !== null) {
+            $settings = $this->createMock(SettingsInterface::class);
+            $settings->method('isSkipInvalidObjectsEnabled')->willReturn($skipSetting);
+        }
+
+        $inspector = $this->createMock(MysqlObjectInspector::class);
+        $inspector->expects(static::once())
+            ->method('inspect')
+            ->with(static::anything(), 'shop', static::equalTo($expected))
+            ->willReturn(DatabaseInspection::empty('shop'));
+
+        $dumper = $this->getMockBuilder(MysqlDatabaseDumper::class)
+            ->setConstructorArgs([$this->createMock(CoreDatabase::class), $settings, $inspector])
+            ->onlyMethods(['createConnection'])
+            ->getMock();
+        $dumper->method('createConnection')->willReturn($this->createMock(Connection::class));
+
+        $dumper->inspect(new ResolvedDatabaseConnection('mysql', 'db.example.org', 3307, 'shop', 'backup', self::PASSWORD, $extra));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, ?bool, InspectionOptions}>
+     */
+    public static function inspectionOptionsProvider(): array
+    {
+        $key = MysqlDatabaseDumper::EXTRA_DUMP_OPTIONS;
+
+        return [
+            'defaults, no settings' => [[], null, new InspectionOptions(true, false, false)],
+            'routines and events, setting on' => [[$key => ['routines', 'events']], true, new InspectionOptions(true, true, true)],
+            'events only, setting off' => [[$key => ['events']], false, new InspectionOptions(false, false, true)],
+            'routines only' => [[$key => ['routines', 'noTablespaces']], true, new InspectionOptions(true, true, false)],
+        ];
+    }
+
     /**
      * Mock whose process really writes the partial file, so the rename to the target name can run.
      */
-    private function createSpatieMock(): MySql&MockObject
+    private function createSpatieMock(): MuwaMySql&MockObject
     {
-        $spatieDumper = $this->createMock(MySql::class);
+        $spatieDumper = $this->createMock(MuwaMySql::class);
         $spatieDumper->method('getProcess')->willReturnCallback(
             fn (string $file): Process => $this->createWritingProcess($file)
         );
@@ -410,6 +703,27 @@ class MysqlDatabaseDumperTest extends TestCase
             mkdir($binDir);
         }
         file_put_contents($binDir . '/mysqldump', "#!/bin/sh\necho '-- fake dump'\nexit " . $exitCode . "\n");
+        chmod($binDir . '/mysqldump', 0755);
+
+        return $binDir;
+    }
+
+    /**
+     * Fake mysqldump that writes the given lines to stderr (nothing to stdout) and exits with the given code.
+     *
+     * @param array<int, string> $errorLines
+     */
+    private function createFailingMysqldump(int $exitCode, array $errorLines): string
+    {
+        $binDir = $this->workDir . '/bin';
+        if (!is_dir($binDir)) {
+            mkdir($binDir);
+        }
+        $script = "#!/bin/sh\n";
+        foreach ($errorLines as $line) {
+            $script .= 'echo ' . escapeshellarg($line) . " >&2\n";
+        }
+        file_put_contents($binDir . '/mysqldump', $script . 'exit ' . $exitCode . "\n");
         chmod($binDir . '/mysqldump', 0755);
 
         return $binDir;
@@ -447,10 +761,13 @@ class MysqlDatabaseDumperTest extends TestCase
         rmdir($directory);
     }
 
-    private function createDumperWithSpatie(MySql $spatieDumper, ?SettingsInterface $settings = null): MysqlDatabaseDumper&MockObject
-    {
+    private function createDumperWithSpatie(
+        MuwaMySql $spatieDumper,
+        ?SettingsInterface $settings = null,
+        ?DumpObjectFilter $filter = null
+    ): MysqlDatabaseDumper&MockObject {
         $dumper = $this->getMockBuilder(MysqlDatabaseDumper::class)
-            ->setConstructorArgs([$this->createMock(CoreDatabase::class), $settings])
+            ->setConstructorArgs([$this->createMock(CoreDatabase::class), $settings, null, $filter])
             ->onlyMethods(['createDumper'])
             ->getMock();
         $dumper->method('createDumper')->willReturn($spatieDumper);

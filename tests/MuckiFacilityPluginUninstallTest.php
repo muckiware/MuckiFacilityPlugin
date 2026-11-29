@@ -11,6 +11,7 @@ use Doctrine\DBAL\Connection;
 use MuckiFacilityPlugin\MuckiFacilityPlugin;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Checks\BackupRepositoryChecksDefinition;
+use MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepositorySnapshotsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
@@ -49,7 +50,7 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         $dropPluginTables->setAccessible(true);
         $dropPluginTables->invoke($plugin);
 
-        self::assertCount(9, $executedStatements);
+        self::assertCount(10, $executedStatements);
 
         $expectedOrder = [
             Migration1794744000::TABLE,
@@ -58,6 +59,7 @@ class MuckiFacilityPluginUninstallTest extends TestCase
             BackupRepositoryStatsDefinition::ENTITY_NAME,
             BackupRepositorySnapshotsDefinition::ENTITY_NAME,
             BackupRepositoryChecksDefinition::ENTITY_NAME,
+            BackupRunDefinition::ENTITY_NAME,
             BackupRepositoryDefinition::ENTITY_NAME,
             DatabaseConnectionDefinition::ENTITY_NAME,
             S3ConnectionDefinition::ENTITY_NAME,
@@ -134,6 +136,10 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         self::assertLessThan(
             array_search('muwa_backup_repository', $dropped, true),
             array_search('muwa_backup_repository_uploads', $dropped, true)
+        );
+        self::assertLessThan(
+            array_search('muwa_backup_repository', $dropped, true),
+            array_search('muwa_backup_run', $dropped, true)
         );
         self::assertLessThan(
             array_search('muwa_s3_connection', $dropped, true),

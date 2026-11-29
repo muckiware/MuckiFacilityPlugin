@@ -16,10 +16,11 @@ final class RunScheduledBackupMessageTest extends TestCase
         self::assertCount(3, (new \ReflectionClass($message))->getProperties());
     }
 
-    public function testManualMessageContainsRepositoryIdOnly(): void
+    public function testManualMessageContainsOnlyRepositoryIdAndRunId(): void
     {
-        $message = new CreateBackupMessage('repository-id');
+        $message = new CreateBackupMessage('repository-id', 'run-id');
         self::assertSame('repository-id', $message->repositoryId);
-        self::assertCount(1, (new \ReflectionClass($message))->getProperties());
+        self::assertSame('run-id', $message->runId);
+        self::assertCount(2, (new \ReflectionClass($message))->getProperties());
     }
 }
