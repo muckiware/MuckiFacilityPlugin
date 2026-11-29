@@ -156,7 +156,8 @@
         "succeeded": "Succeeded",
         "failed": "Failed",
         "skipped": "Skipped",
-        "aborted": "Aborted"
+        "aborted": "Aborted",
+        "warning": "Completed with warnings"
       },
       "step": {
         "queued": "Waiting for worker",
@@ -253,6 +254,7 @@
       "backupStarted": "Backup “{name}” started.",
       "backupSucceeded": "Backup “{name}” completed successfully.",
       "backupFailed": "Backup “{name}” failed: {error}",
+      "backupDumpIncomplete": "Backup “{name}” completed, invalid database objects were skipped: {warning}",
       "backupDumpFailed": "Backup “{name}” completed without a complete database: {error}",
       "restoreSucceeded": "Restore of snapshot “{snapshot}” from “{name}” completed successfully.",
       "restoreFailed": "Restore of snapshot “{snapshot}” from “{name}” failed: {error}",

@@ -19,6 +19,7 @@ enum BackupRunStatus: string
     case FAILED = 'failed';
     case SKIPPED = 'skipped';
     case ABORTED = 'aborted';
+    case WARNING = 'warning';
 
     public function isActive(): bool
     {

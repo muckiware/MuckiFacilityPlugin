@@ -288,6 +288,49 @@ class RestoreDirectoryBrowserTest extends TestCase
         }
     }
 
+    public function testCompanionFileIsDownloadableAndDeletable(): void
+    {
+        mkdir($this->restore . '/sub');
+        file_put_contents($this->restore . '/sub/a.backup.sql.skipped-objects.sql', '-- x');
+        $files = $this->browser->listDirectory(self::ID, 'sub')['files'];
+
+        static::assertTrue($files[0]['downloadable']);
+        static::assertSame(
+            realpath($this->restore . '/sub/a.backup.sql.skipped-objects.sql'),
+            $this->browser->resolveDownloadFile(self::ID, 'sub/a.backup.sql.skipped-objects.sql')
+        );
+
+        $this->browser->deleteDumpFile(self::ID, 'sub/a.backup.sql.skipped-objects.sql');
+
+        static::assertFileDoesNotExist($this->restore . '/sub/a.backup.sql.skipped-objects.sql');
+        static::assertDirectoryDoesNotExist($this->restore . '/sub');
+    }
+
+    public function testOtherSqlFilesStayNotDownloadable(): void
+    {
+        foreach (['x.sql', 'x.skipped-objects.sql.bak'] as $name) {
+            file_put_contents($this->restore . '/' . $name, 'x');
+        }
+
+        foreach ($this->browser->listDirectory(self::ID, '')['files'] as $file) {
+            static::assertFalse($file['downloadable'], $file['name']);
+        }
+        foreach (['x.sql', 'x.skipped-objects.sql.bak'] as $name) {
+            try {
+                $this->browser->resolveDownloadFile(self::ID, $name);
+                static::fail('Expected download exception for ' . $name);
+            } catch (InvalidBrowsePathException) {
+                static::assertTrue(true);
+            }
+            try {
+                $this->browser->deleteDumpFile(self::ID, $name);
+                static::fail('Expected delete exception for ' . $name);
+            } catch (InvalidBrowsePathException) {
+                static::assertFileExists($this->restore . '/' . $name);
+            }
+        }
+    }
+
     public function testResolveDownloadFileRequiresOkState(): void
     {
         $this->removeRecursive($this->restore);

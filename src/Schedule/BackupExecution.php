@@ -105,6 +105,7 @@ class BackupExecution
         $status = BackupRunStatus::FAILED;
         $error = null;
         $password = null;
+        $backupStarted = false;
 
         try {
             $settings = $this->backup->prepareCreateBackup($repositoryId);
@@ -120,6 +121,7 @@ class BackupExecution
                 $context
             );
 
+            $backupStarted = true;
             $this->runBackup($settings, $context);
 
             $checkFailure = $this->backup->getCheckFailure();
@@ -134,26 +136,7 @@ class BackupExecution
                 return;
             }
 
-            $status = BackupRunStatus::SUCCEEDED;
-            $dumpFailure = $this->backup->getDumpFailure();
-            if ($dumpFailure !== null) {
-                // the backup went on without (complete) database, never report that as plain success
-                $error = $dumpFailure;
-                $this->notify(
-                    'warning',
-                    'muwa-backup-repository.notification.backupDumpFailed',
-                    ['name' => $settings->getName(), 'error' => $dumpFailure],
-                    $context
-                );
-                return;
-            }
-
-            $this->notify(
-                'info',
-                'muwa-backup-repository.notification.backupSucceeded',
-                ['name' => $settings->getName()],
-                $context
-            );
+            [$status, $error] = $this->reportDumpOutcome($settings, $context);
         } catch (BackupRepositoryInactiveException $exception) {
             $status = BackupRunStatus::SKIPPED;
             $error = DueScheduleDispatcher::INACTIVE_REPOSITORY_ERROR;
@@ -164,9 +147,37 @@ class BackupExecution
             throw $exception;
         } finally {
             if ($runId !== null) {
-                $this->tracker->finish($runId, $status, $error);
+                $this->tracker->finish($runId, $status, $error, $backupStarted ? $this->backup->getDumpReport() : null);
             }
         }
+    }
+
+    /**
+     * An incomplete database dump (skipped objects or a continued dump failure) ends the run with `warning`.
+     *
+     * @return array{0: BackupRunStatus, 1: ?string}
+     */
+    private function reportDumpOutcome(BackupRepositorySettings $settings, Context $context): array
+    {
+        $name = $settings->getName();
+        $dumpFailure = $this->backup->getDumpFailure();
+        if ($dumpFailure !== null) {
+            // the backup went on without (complete) database, never report that as plain success
+            $this->notify('warning', 'muwa-backup-repository.notification.backupDumpFailed', ['name' => $name, 'error' => $dumpFailure], $context);
+
+            return [BackupRunStatus::WARNING, $dumpFailure];
+        }
+
+        $dumpWarning = $this->backup->getDumpWarning();
+        if ($dumpWarning !== null) {
+            $this->notify('warning', 'muwa-backup-repository.notification.backupDumpIncomplete', ['name' => $name, 'warning' => $dumpWarning], $context);
+
+            return [BackupRunStatus::WARNING, $dumpWarning];
+        }
+
+        $this->notify('info', 'muwa-backup-repository.notification.backupSucceeded', ['name' => $name], $context);
+
+        return [BackupRunStatus::SUCCEEDED, null];
     }
 
     private function runBackup(BackupRepositorySettings $settings, Context $context): void

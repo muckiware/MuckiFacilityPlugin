@@ -40,6 +40,18 @@ final class BackupRunStatusAdministrationTest extends TestCase
         self::assertStringContainsString("'muwa-backup-repository.list.column-backup-run-status'", $component);
     }
 
+    public function testWarningRunStatusHasVariantAndSnippets(): void
+    {
+        self::assertStringContainsString("warning: 'warning'", $this->read('page/muwa-backup-repository-list/index.js'));
+
+        $expected = ['de-DE' => 'Mit Warnung', 'en-GB' => 'Completed with warnings'];
+        foreach ($expected as $locale => $label) {
+            $snippets = json_decode($this->read('snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame($label, $snippets['muwa-backup-repository']['run']['status']['warning'], $locale);
+            self::assertStringContainsString('{warning}', $snippets['muwa-backup-repository']['notification']['backupDumpIncomplete']);
+        }
+    }
+
     public function testPollingUsesStatusEndpointAndAdaptiveInterval(): void
     {
         $component = $this->read('page/muwa-backup-repository-list/index.js');

@@ -171,6 +171,12 @@
                                     class="is--active"
                             />
                             <sw-icon
+                                    v-else-if="isCheckStatusWarning(item)"
+                                    name="regular-exclamation-triangle"
+                                    small
+                                    class="is--warning"
+                            />
+                            <sw-icon
                                     v-else
                                     name="regular-times-s"
                                     small

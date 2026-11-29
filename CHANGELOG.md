@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 ### [0.12.0]
 
 ### Added
+- New setting `skipInvalidObjects` ("Skip invalid database objects", on by default). Invalid views
+  (error 1356 or 1449 on `SHOW COLUMNS`), which made the dump fail, are skipped. Triggers, procedures,
+  functions and events whose DEFINER does not exist (not in `mysql.user`) are removed from the dump. The
+  rest of the database is dumped completely. Routines and events are only checked when the mysqldump
+  options `--routines` / `--events` are active.
+- Companion file `<dump name>.skipped-objects.sql` next to the dump: it contains the definitions of the
+  skipped objects, every line commented out (not meant to be imported). Without skipped objects no
+  file is written and the mysqldump call is unchanged.
+- New backup run status `warning`: the files are backed up, but the database dump is incomplete
+  (skipped objects or a continued dump failure of the default connection). The check list shows
+  `database dump incomplete: ...` as warning and a warning notification is sent.
+- New flow builder trigger `mucki_facility.database_dump.incomplete` (`DatabaseDumpIncompleteEvent`).
+- A structured report per run (skipped objects with kind, name, error code and reason, no definitions)
+  is stored in the new column `muwa_backup_run.dump_report` (migration `Migration1795910400`).
+- The restore browser can download and delete the companion file `*.skipped-objects.sql`.
+
+### Changed
+- **Behaviour change (restore completeness):** with `skipInvalidObjects` on (default)
+  - dumps that used to fail because of an invalid view now succeed with a warning, the view is missing;
+  - triggers, procedures, functions and events with a missing DEFINER, which mysqldump dumped before
+    (it does not fail on them), are now **removed** from the dump. Their definitions are only in
+    `<dump name>.skipped-objects.sql`; restore them manually from there (after fixing the DEFINER), or
+    switch off `skipInvalidObjects` to keep them in the dump as before.
+  - Known consequence: if a removed function is used by a valid view, `CREATE VIEW` fails on restore. Views
+    are created at the end of the dump, after the data, so the data is already imported at that point.
+- `muckiware:db:dump` prints the warning (and a continued dump failure) on the CLI; the exit code is unchanged.
+- A continued dump failure of the default connection (`failOnDumpError` off) now ends the run with
+  `warning` instead of `succeeded`.
+- mysqldump errors are readable: `Dump failed: mysqldump exit code N: <message>` instead of a generic
+  text; the password is masked.
+
+### Added
 - Persistent backup run status in the repository list: new column "Backup status" shows a label
   (waiting, running, succeeded, failed, aborted, skipped) and the current step (pre-command, database
   dump, upload, files X/Y, check, snapshots, post-command). The list refreshes itself (every 5 s while

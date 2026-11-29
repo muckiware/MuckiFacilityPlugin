@@ -7,6 +7,8 @@ use MuckiFacilityPlugin\BackupRun\Exception\BackupAlreadyQueuedException;
 use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Core\BackupRunStep;
+use MuckiFacilityPlugin\Entity\DumpReport;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
 use MuckiFacilityPlugin\Services\Helper;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -160,6 +162,59 @@ final class BackupRunTrackerTest extends TestCase
 
         self::assertSame(1024, strlen((string) end($params)['error']));
         self::assertSame('failed', end($params)['status']);
+    }
+
+    public function testFinishStoresDumpReportAsJson(): void
+    {
+        $captured = [];
+        $db = $this->createMock(Connection::class);
+        $db->method('executeStatement')->willReturnCallback(function (string $sql, array $p) use (&$captured): int {
+            $captured = [$sql, $p];
+            return 1;
+        });
+        $report = new DumpReport('shop', true, [], 'x.skipped-objects.sql');
+
+        $this->tracker($db)->finish(self::RUN, BackupRunStatus::WARNING, 'w', $report);
+
+        self::assertStringContainsString('`dump_report` = :dumpReport', $captured[0]);
+        self::assertSame(json_encode($report->toArray(), JSON_THROW_ON_ERROR), $captured[1]['dumpReport']);
+        self::assertSame('warning', $captured[1]['status']);
+    }
+
+    public function testFinishWithUnencodableReportStillFinishesRunWithoutReport(): void
+    {
+        $captured = [];
+        $db = $this->createMock(Connection::class);
+        $db->method('executeStatement')->willReturnCallback(function (string $sql, array $p) use (&$captured): int {
+            $captured = [$sql, $p];
+            return 1;
+        });
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+        $report = new DumpReport('shop', true, [new SkippedDatabaseObject('view', "v\xB1\x31", 1449, 'r')], null);
+
+        $this->tracker($db, null, $logger)->finish(self::RUN, BackupRunStatus::WARNING, 'w', $report);
+
+        self::assertNotSame([], $captured);
+        self::assertSame('warning', $captured[1]['status']);
+        self::assertSame('w', $captured[1]['error']);
+        self::assertStringNotContainsString('dump_report', $captured[0]);
+        self::assertArrayNotHasKey('dumpReport', $captured[1]);
+    }
+
+    public function testFinishWithoutDumpReportLeavesColumnUntouched(): void
+    {
+        $captured = [];
+        $db = $this->createMock(Connection::class);
+        $db->method('executeStatement')->willReturnCallback(function (string $sql, array $p) use (&$captured): int {
+            $captured = [$sql, $p];
+            return 1;
+        });
+
+        $this->tracker($db)->finish(self::RUN, BackupRunStatus::FAILED, 'e');
+
+        self::assertStringNotContainsString('dump_report', $captured[0]);
+        self::assertArrayNotHasKey('dumpReport', $captured[1]);
     }
 
     public function testFinishOfActiveRunAlsoAcceptsFalselyAbortedRun(): void

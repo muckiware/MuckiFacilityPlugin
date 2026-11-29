@@ -4,6 +4,7 @@ namespace MuckiFacilityPlugin\tests\Schedule;
 use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
+use MuckiFacilityPlugin\Entity\DumpReport;
 use MuckiFacilityPlugin\Schedule\BackupExecution;
 use MuckiFacilityPlugin\Schedule\DueScheduleDispatcher;
 use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
@@ -385,16 +386,86 @@ final class BackupExecutionTest extends TestCase
         self::assertSame('check failed: x', $message['parameters']['error']);
     }
 
-    public function testDumpFailureFinishesRunAsSucceededWithError(): void
+    public function testDumpFailureFinishesRunAsWarning(): void
     {
         $backup = $this->createMock(Backup::class);
         $backup->method('prepareCreateBackup')->willReturn($this->settings());
         $backup->method('getDumpFailure')->willReturn('database dump failed: boom');
         $tracker = $this->createMock(BackupRunTracker::class);
-        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SUCCEEDED, 'database dump failed: boom');
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::WARNING, 'database dump failed: boom');
         $n = [];
 
         (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+
+        $message = json_decode($n[1]['message'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('warning', $n[1]['status']);
+        self::assertSame('muwa-backup-repository.notification.backupDumpFailed', $message['snippet']);
+        self::assertSame(['name' => 'Daily backup', 'error' => 'database dump failed: boom'], $message['parameters']);
+    }
+
+    public function testDumpWarningFinishesRunAsWarningWithReport(): void
+    {
+        $report = new DumpReport('shop', true, [], null);
+        $warning = 'database dump incomplete: 1 invalid object skipped';
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getDumpWarning')->willReturn($warning);
+        $backup->method('getDumpReport')->willReturn($report);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::WARNING, $warning, $report);
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+
+        $message = json_decode($n[1]['message'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('warning', $n[1]['status']);
+        self::assertSame('muwa-backup-repository.notification.backupDumpIncomplete', $message['snippet']);
+        self::assertSame(['name' => 'Daily backup', 'warning' => $warning], $message['parameters']);
+    }
+
+    public function testInactiveRepositoryDoesNotStoreStaleDumpReport(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings(false));
+        $backup->method('getDumpReport')->willReturn(new DumpReport('previous', true, [], null));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SKIPPED, self::anything(), null);
+        $n = [];
+
+        try {
+            (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+        } catch (\Throwable) {
+        }
+    }
+
+    public function testPrepareFailureDoesNotStoreStaleDumpReport(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willThrowException(new \RuntimeException('boom'));
+        $backup->method('getDumpReport')->willReturn(new DumpReport('previous', true, [], null));
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::FAILED, self::anything(), null);
+        $n = [];
+
+        try {
+            (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+        } catch (\Throwable) {
+        }
+    }
+
+    public function testCleanRunStillSucceedsAndStoresEmptyReport(): void
+    {
+        $report = new DumpReport('shop', true, [], null);
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getDumpReport')->willReturn($report);
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SUCCEEDED, null, $report);
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker))->execute('repository-id', 'run-id');
+
+        self::assertSame('info', $n[1]['status']);
     }
 
     public function testInactiveRepositoryFinishesRunAsSkipped(): void

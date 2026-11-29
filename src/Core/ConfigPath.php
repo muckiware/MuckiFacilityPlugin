@@ -16,6 +16,7 @@ enum ConfigPath: string
     case CONFIG_PATH_ACTIVE = 'MuckiFacilityPlugin.config.active';
     case CONFIG_PATH_COMPRESS_DB_BACKUP = 'MuckiFacilityPlugin.config.compressDbBackup';
     case CONFIG_PATH_FAIL_ON_DUMP_ERROR = 'MuckiFacilityPlugin.config.failOnDumpError';
+    case CONFIG_PATH_SKIP_INVALID_OBJECTS = 'MuckiFacilityPlugin.config.skipInvalidObjects';
     case CONFIG_PATH_DB_DUMP_TIMEOUT = 'MuckiFacilityPlugin.config.dbDumpTimeout';
     case CONFIG_PATH_RESTIC_TIMEOUT = 'MuckiFacilityPlugin.config.resticTimeout';
     // followed by the ucfirst() value of a MysqlDumpOption, e.g. mysqldumpNoTablespaces

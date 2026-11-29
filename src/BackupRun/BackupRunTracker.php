@@ -17,6 +17,7 @@ use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Core\BackupRunStep;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
+use MuckiFacilityPlugin\Entity\DumpReport;
 use MuckiFacilityPlugin\Services\Helper;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -161,23 +162,42 @@ class BackupRunTracker
         }
     }
 
-    public function finish(string $runId, BackupRunStatus $status, ?string $error = null): void
+    public function finish(string $runId, BackupRunStatus $status, ?string $error = null, ?DumpReport $dumpReport = null): void
     {
         // the owning process knows the real result: a false abort by heal() self-corrects here
         $guard = $this->activeRunId === $runId
             ? "AND `status` IN ('waiting','running','aborted')"
             : "AND `status` IN ('waiting','running')";
         try {
-            $this->update(
-                $runId,
-                '`status` = :status, `error` = :error, `finished_at` = :now',
-                ['status' => $status->value, 'error' => $error === null ? null : mb_substr($error, 0, self::ERROR_MAX_LENGTH)],
-                $guard
-            );
+            $set = '`status` = :status, `error` = :error, `finished_at` = :now';
+            $params = ['status' => $status->value, 'error' => $error === null ? null : mb_substr($error, 0, self::ERROR_MAX_LENGTH)];
+            $encoded = $this->encodeReport($dumpReport);
+            if ($encoded !== null) {
+                $set .= ', `dump_report` = :dumpReport';
+                $params['dumpReport'] = $encoded;
+            }
+            $this->update($runId, $set, $params, $guard);
         } catch (\Throwable $e) {
             $this->logFailure('finish', $e);
         } finally {
             $this->releaseIfActive($runId);
+        }
+    }
+
+    /**
+     * An unencodable report (e.g. invalid UTF-8) is logged and dropped, it must never keep the run from finishing.
+     */
+    private function encodeReport(?DumpReport $dumpReport): ?string
+    {
+        if ($dumpReport === null) {
+            return null;
+        }
+        try {
+            return json_encode($dumpReport->toArray(), JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) {
+            $this->logFailure('finish.dumpReport', $e);
+
+            return null;
         }
     }
 

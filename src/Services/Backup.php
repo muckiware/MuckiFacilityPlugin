@@ -29,6 +29,10 @@ use MuckiFacilityPlugin\Events\BeforeBackupCreatedEvent;
 use MuckiFacilityPlugin\Events\BackupFinishedEvent;
 use MuckiFacilityPlugin\Events\BeforeDatabaseDumpCreatedEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpFailedEvent;
+use MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent;
+use MuckiFacilityPlugin\Backup\Database\DumpWarningAwareInterface;
+use MuckiFacilityPlugin\Entity\DumpReport;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
 use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 use MuckiFacilityPlugin\Backup\Database\DumpFailureAwareInterface;
 use MuckiFacilityPlugin\Core\ConfigPath;
@@ -78,6 +82,18 @@ class Backup
      */
     protected ?string $dumpFailure = null;
     public const DUMP_FAILED_PREFIX = 'database dump failed: ';
+
+    /**
+     * Status of the extra (yellow) check entry saved when the dump skipped invalid database objects.
+     * Only set without dump failures. Never matches CheckStatus::isHealthy().
+     */
+    protected ?string $dumpWarning = null;
+    public const DUMP_INCOMPLETE_PREFIX = 'database dump incomplete: ';
+
+    /**
+     * Report of the database runner of the last createBackup() run (also when the dump failed).
+     */
+    protected ?DumpReport $dumpReport = null;
 
     /**
      * @param LoggerInterface $logger
@@ -264,6 +280,8 @@ class Backup
         $this->allResults = [];
         $this->checkFailure = null;
         $this->dumpFailure = null;
+        $this->dumpWarning = null;
+        $this->dumpReport = null;
     }
 
     private function logSuppressedLifecycleError(string $stage, \Throwable $error): void
@@ -470,9 +488,13 @@ class Backup
             $this->setBackup($backupRunner);
 
             $dumpFailures = $backupRunner instanceof DumpFailureAwareInterface ? $backupRunner->getDumpFailures() : [];
+            if($isDatabaseDump && $backupRunner instanceof DumpWarningAwareInterface) {
+                $this->dumpReport = $backupRunner->getDumpReport();
+            }
             if($isDatabaseDump && $dumpFailures !== []) {
                 $this->handleDumpFailures($createBackup, $dumpFailures);
             } elseif($isDatabaseDump) {
+                $this->handleDumpWarning($createBackup);
                 $this->eventDispatcher->dispatch(
                     new AfterDatabaseDumpCreatedEvent($createBackup, $backupResults),
                     AfterDatabaseDumpCreatedEvent::NAME
@@ -513,6 +535,72 @@ class Backup
         if($abort) {
             throw new DatabaseBackupFailedException('Database backup failed, backup aborted (failOnDumpError): '.$dumpFailures[0]);
         }
+    }
+
+    /**
+     * Skipped invalid database objects: the dump exists but is incomplete. Sets the warning status
+     * (saved as yellow check by createCheckItem()) and dispatches the event; never aborts the run.
+     */
+    protected function handleDumpWarning(BackupRepositorySettings $createBackup): void
+    {
+        if($this->dumpReport === null || $this->dumpReport->isEmpty()) {
+            return;
+        }
+
+        $this->dumpWarning = $this->buildDumpIncompleteStatus($this->dumpReport);
+
+        try {
+            $this->eventDispatcher->dispatch(
+                new DatabaseDumpIncompleteEvent($createBackup, $this->dumpReport, Context::createDefaultContext()),
+                DatabaseDumpIncompleteEvent::EVENT_NAME
+            );
+        } catch (\Throwable $e) {
+            // a failing flow or listener must not change the outcome of the backup run
+            $this->logger->error('DatabaseDumpIncompleteEvent listener failed: '.$e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+        }
+    }
+
+    protected function buildDumpIncompleteStatus(DumpReport $report): string
+    {
+        $labels = array_map(
+            static fn (SkippedDatabaseObject $object): string => $object->label(),
+            $report->getSkippedObjects()
+        );
+        $total = count($labels);
+        $head = 'skipped '.$total.($total === 1 ? ' object' : ' objects');
+        $max = self::CHECK_FAILED_MAX_LENGTH;
+
+        $text = '';
+        $used = 0;
+        foreach ($labels as $label) {
+            $candidate = $text === '' ? $head.': '.$label : $text.', '.$label;
+            $left = $total - $used - 1;
+            $suffix = $left > 0 ? ' (+'.$left.' more)' : '';
+            if(mb_strlen($candidate.$suffix) > $max) {
+                break;
+            }
+            $text = $candidate;
+            ++$used;
+        }
+
+        $status = $text === '' ? $head.' (+'.$total.' more)' : $text.($used < $total ? ' (+'.($total - $used).' more)' : '');
+        $status = self::DUMP_INCOMPLETE_PREFIX.$status;
+
+        return CheckStatus::isHealthy($status) ? rtrim(self::DUMP_INCOMPLETE_PREFIX, ': ') : $status;
+    }
+
+    /**
+     * Status text of the incomplete database dump of the last createBackup() run, null when nothing
+     * was skipped, the dump failed (failure wins) or was not part of the run.
+     */
+    public function getDumpWarning(): ?string
+    {
+        return $this->dumpWarning;
+    }
+
+    public function getDumpReport(): ?DumpReport
+    {
+        return $this->dumpReport;
     }
 
     /**
@@ -571,7 +659,7 @@ class Backup
             $lastCheckResult = $checkResult;
         }
 
-        $this->saveDumpFailureCheck($createBackup);
+        $this->saveDumpStatusCheck($createBackup);
 
         $backupRepository = $this->backupRepository->getBackupRepositoryById(
             $createBackup->getBackupRepositoryId()
@@ -587,25 +675,26 @@ class Backup
     }
 
     /**
-     * Extra red entry after the restic check, so dashboard and list show the run as failed. Its id is
+     * Extra entry (red for a dump failure, yellow for skipped objects) after the restic check, so dashboard and list show the run as failed or incomplete. Its id is
      * not returned: the repository itself is fine, the mirror of this run keeps the restic check id.
      * Saved 1 ms later, otherwise both entries could share the timestamp and the green one could
      * stay the latest check.
      */
-    protected function saveDumpFailureCheck(BackupRepositorySettings $createBackup): void
+    protected function saveDumpStatusCheck(BackupRepositorySettings $createBackup): void
     {
-        if($this->dumpFailure === null) {
+        $status = $this->dumpFailure ?? $this->dumpWarning;
+        if($status === null) {
             return;
         }
 
         try {
             $this->backupRepositoryChecks->saveNewCheck(
                 $createBackup->getBackupRepositoryId(),
-                $this->dumpFailure,
+                $status,
                 (new \DateTimeImmutable())->modify('+1 millisecond')
             );
         } catch (\Throwable $e) {
-            $this->logger->error('Database dump failure could not be saved as check: '.$e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+            $this->logger->error('Database dump status could not be saved as check: '.$e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         }
     }
 

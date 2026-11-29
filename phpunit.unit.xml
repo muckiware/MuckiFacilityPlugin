@@ -45,6 +45,7 @@
             <file>tests/Administration/BackupDurationAdministrationTest.php</file>
             <file>tests/Administration/NextScheduledBackupAdministrationTest.php</file>
             <file>tests/Administration/BackupRunStatusAdministrationTest.php</file>
+            <file>tests/Administration/DumpWarningAdministrationTest.php</file>
             <file>tests/Administration/ByteSizeAdministrationTest.php</file>
             <file>tests/Administration/LongTextAdministrationTest.php</file>
             <file>tests/Services/Crypto/SecretCipherTest.php</file>
@@ -53,6 +54,10 @@
             <file>tests/Services/DatabaseConnectionResolverTest.php</file>
             <file>tests/Subscriber/MysqlDatabaseConnectionSubscriberTest.php</file>
             <file>tests/Backup/Database/MysqlDatabaseDumperTest.php</file>
+            <file>tests/Backup/Database/MysqlObjectInspectorTest.php</file>
+            <file>tests/Backup/Database/MuwaMySqlTest.php</file>
+            <file>tests/Backup/Database/DumpObjectFilterTest.php</file>
+            <file>tests/Backup/Database/SkippedObjectsWriterTest.php</file>
             <file>tests/Services/SettingsInterfaceAliasTest.php</file>
             <file>tests/Core/Content/BackupRepositoryDefinitionTest.php</file>
             <file>tests/Core/Content/DatabaseConnectionDefinitionTest.php</file>
@@ -62,6 +67,7 @@
             <file>tests/Services/Content/BackupFileSnapshotsRepositoryTest.php</file>
             <file>tests/Core/ConfigPathTest.php</file>
             <file>tests/Core/MysqlDumpOptionTest.php</file>
+            <file>tests/Entity/DumpReportTest.php</file>
             <file>tests/Core/S3ProvidersTest.php</file>
             <file>tests/Core/CheckStatusTest.php</file>
             <file>tests/Services/Content/S3SecretResolverTest.php</file>
@@ -72,6 +78,7 @@
             <file>tests/Services/Mirror/MirrorPlannerTest.php</file>
             <file>tests/Events/RepositoryUploadEventTest.php</file>
             <file>tests/Events/DatabaseDumpFailedEventTest.php</file>
+            <file>tests/Events/DatabaseDumpIncompleteEventTest.php</file>
             <file>tests/Subscriber/RepositoryUploadBusinessEventSubscriberTest.php</file>
             <file>tests/Services/Mirror/LocalRepositoryScannerTest.php</file>
             <file>tests/Controller/S3ConnectionControllerTest.php</file>
@@ -81,6 +88,7 @@
             <file>tests/Services/Content/BackupRepositoryUploadsTest.php</file>
             <file>tests/Services/RepositoryMirrorTest.php</file>
             <file>tests/Commands/RepositoryUploadTest.php</file>
+            <file>tests/Commands/DumpTest.php</file>
             <file>tests/Core/Database/DbIdentifierTest.php</file>
             <file>tests/Database/TableRunner/CleanupRunnerTest.php</file>
             <file>tests/Database/TableRunner/TempTableNamingTest.php</file>

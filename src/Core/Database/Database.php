@@ -33,6 +33,14 @@ class Database
     {}
 
     /**
+     * The Shopware system connection, used to inspect the default database before a dump.
+     */
+    public function getConnection(): Connection
+    {
+        return $this->connection;
+    }
+
+    /**
      * @return array<string>|null
      */
     public function getListOfAllTables(): ?array

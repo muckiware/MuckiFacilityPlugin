@@ -5,6 +5,7 @@ use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition;
 use MuckiFacilityPlugin\Migration\Migration1795860000;
+use MuckiFacilityPlugin\Migration\Migration1795910400;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\CascadeDelete;
@@ -24,13 +25,28 @@ final class BackupRunSchemaTest extends TestCase
         self::assertStringContainsString('`error` VARCHAR(1024) NULL', $sql);
     }
 
+    public function testDumpReportMigrationAddsNullableJsonColumnOnlyOnce(): void
+    {
+        $source = (string) file_get_contents((new \ReflectionClass(Migration1795910400::class))->getFileName());
+
+        self::assertSame(1795910400, (new Migration1795910400())->getCreationTimestamp());
+        self::assertStringContainsString("columnExists(\$connection, 'muwa_backup_run', 'dump_report')", $source);
+        self::assertStringContainsString('ADD COLUMN `dump_report` JSON NULL AFTER `error`', $source);
+    }
+
+    public function testWarningIsNotActive(): void
+    {
+        self::assertFalse(BackupRunStatus::WARNING->isActive());
+        self::assertSame('warning', BackupRunStatus::WARNING->value);
+    }
+
     public function testAllFieldsAreWriteProtectedForGenericApi(): void
     {
         $fields = $this->fields(new BackupRunDefinition());
 
         foreach ([
             'backupRepositoryId', 'status', 'step', 'stepCurrent', 'stepTotal',
-            'source', 'error', 'queuedAt', 'startedAt', 'finishedAt',
+            'source', 'error', 'dumpReport', 'queuedAt', 'startedAt', 'finishedAt',
         ] as $propertyName) {
             $field = $fields->get($propertyName);
             self::assertNotNull($field, 'Missing field: ' . $propertyName);

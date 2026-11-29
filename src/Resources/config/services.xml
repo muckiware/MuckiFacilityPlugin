@@ -130,6 +130,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\DatabaseConnectionResolver"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter"/>
             <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Database\DatabaseHelper">
@@ -304,7 +305,14 @@
         <service id="MuckiFacilityPlugin\Backup\Database\MysqlDatabaseDumper">
             <argument type="service" id="MuckiFacilityPlugin\Core\Database\Database"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\MysqlObjectInspector"/>
+            <argument type="service" id="MuckiFacilityPlugin\Backup\Database\DumpObjectFilter"/>
         </service>
+        <service id="MuckiFacilityPlugin\Backup\Database\MysqlObjectInspector">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Backup\Database\DumpObjectFilter"/>
+        <service id="MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter"/>
         <service id="MuckiFacilityPlugin\Subscriber\MysqlDatabaseConnectionSubscriber">
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\DatabasePasswordResolver"/>

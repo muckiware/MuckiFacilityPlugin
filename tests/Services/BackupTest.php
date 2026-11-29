@@ -47,6 +47,10 @@ use MuckiFacilityPlugin\MessageQueue\Message\MirrorRepositoryMessage;
 use MuckiFacilityPlugin\Backup\Database\DumpFailureAwareInterface;
 use MuckiFacilityPlugin\Events\AfterDatabaseDumpCreatedEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpFailedEvent;
+use MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent;
+use MuckiFacilityPlugin\Backup\Database\DumpWarningAwareInterface;
+use MuckiFacilityPlugin\Entity\DumpReport;
+use MuckiFacilityPlugin\Entity\SkippedDatabaseObject;
 use MuckiFacilityPlugin\Core\CheckStatus;
 use MuckiRestic\Entity\Result\ResultEntity;
 
@@ -858,6 +862,109 @@ class BackupTest extends TestCase
         static::assertSame(['/tmp/muwa-dump-failure-test', '/tmp/muwa-dump-failure-test'], $deleted, 'before and after the dump');
     }
 
+    private function createSkippedView(string $name = 'frontend', int $code = 1356): SkippedDatabaseObject
+    {
+        return new SkippedDatabaseObject(SkippedDatabaseObject::TYPE_VIEW, $name, $code, 'reason');
+    }
+
+    public function testSkippedObjectsSaveYellowCheckAndDispatchIncompleteEvent(): void
+    {
+        $saved = [];
+        $events = [];
+        $mirrorCheckId = null;
+        $unused = [];
+        $report = new DumpReport('shop', true, [$this->createSkippedView()], 'x.skipped-objects.sql');
+        $service = $this->createDumpFailureService([], false, $saved, $events, $mirrorCheckId, false, $unused, $report);
+
+        $service->createBackup($this->createDumpFailureSettings(), false);
+
+        $expected = 'database dump incomplete: skipped 1 object: view frontend (1356)';
+        static::assertCount(2, $saved);
+        static::assertSame($expected, $saved[1]['status']);
+        static::assertInstanceOf(\DateTimeInterface::class, $saved[1]['createdAt']);
+        static::assertSame(
+            [DatabaseDumpIncompleteEvent::EVENT_NAME, AfterDatabaseDumpCreatedEvent::NAME, AfterBackupCreatedEvent::NAME],
+            array_column($events, 'name')
+        );
+        static::assertSame($expected, $service->getDumpWarning());
+        static::assertNull($service->getDumpFailure());
+        static::assertSame($report, $service->getDumpReport());
+        static::assertSame('check-1', $mirrorCheckId);
+    }
+
+    public function testIncompleteStatusIsTruncatedWithRemainingCount(): void
+    {
+        $saved = [];
+        $events = [];
+        $mirrorCheckId = null;
+        $unused = [];
+        $objects = [];
+        for ($i = 0; $i < 30; ++$i) {
+            $objects[] = $this->createSkippedView('very_long_view_name_number_' . $i);
+        }
+        $report = new DumpReport('shop', true, $objects, null);
+        $service = $this->createDumpFailureService([], false, $saved, $events, $mirrorCheckId, false, $unused, $report);
+
+        $service->createBackup($this->createDumpFailureSettings(), false);
+
+        $rest = substr($saved[1]['status'], strlen(BackupService::DUMP_INCOMPLETE_PREFIX));
+        static::assertLessThanOrEqual(BackupService::CHECK_FAILED_MAX_LENGTH, mb_strlen($rest));
+        static::assertSame(1, preg_match('/^skipped 30 objects: (.*) \(\+(\d+) more\)$/', $rest, $m));
+        $shown = substr_count($m[1], ', ') + 1;
+        static::assertSame(30 - $shown, (int) $m[2]);
+        static::assertGreaterThan(0, (int) $m[2]);
+    }
+
+    public function testFailureWinsOverSkippedObjects(): void
+    {
+        $saved = [];
+        $events = [];
+        $mirrorCheckId = null;
+        $unused = [];
+        $report = new DumpReport('shop', true, [$this->createSkippedView()], null);
+        $service = $this->createDumpFailureService(['Dump failed:boom'], false, $saved, $events, $mirrorCheckId, false, $unused, $report);
+
+        $service->createBackup($this->createDumpFailureSettings(), false);
+
+        static::assertCount(2, $saved);
+        static::assertSame('database dump failed: Dump failed:boom', $saved[1]['status']);
+        static::assertSame([DatabaseDumpFailedEvent::EVENT_NAME, AfterBackupCreatedEvent::NAME], array_column($events, 'name'));
+        static::assertNull($service->getDumpWarning());
+        static::assertSame($report, $service->getDumpReport());
+    }
+
+    public function testUnavailableDefinerCheckAloneIsNoWarning(): void
+    {
+        $saved = [];
+        $events = [];
+        $mirrorCheckId = null;
+        $unused = [];
+        $report = new DumpReport('shop', false, [], null);
+        $service = $this->createDumpFailureService([], false, $saved, $events, $mirrorCheckId, false, $unused, $report);
+
+        $service->createBackup($this->createDumpFailureSettings(), false);
+
+        static::assertSame(['no errors were found'], array_column($saved, 'status'));
+        static::assertNull($service->getDumpWarning());
+        static::assertSame([AfterDatabaseDumpCreatedEvent::NAME, AfterBackupCreatedEvent::NAME], array_column($events, 'name'));
+    }
+
+    public function testFailingIncompleteListenerDoesNotChangeTheRun(): void
+    {
+        $saved = [];
+        $events = [];
+        $mirrorCheckId = null;
+        $unused = [];
+        $report = new DumpReport('shop', true, [$this->createSkippedView()], null);
+        $service = $this->createDumpFailureService([], false, $saved, $events, $mirrorCheckId, false, $unused, $report, true);
+
+        $service->createBackup($this->createDumpFailureSettings(), false);
+
+        static::assertCount(2, $saved);
+        static::assertContains(AfterDatabaseDumpCreatedEvent::NAME, array_column($events, 'name'));
+        static::assertContains(AfterBackupCreatedEvent::NAME, array_column($events, 'name'));
+    }
+
     private function createDumpFailureSettings(): BackupRepositorySettings
     {
         $settings = new BackupRepositorySettings();
@@ -882,13 +989,16 @@ class BackupTest extends TestCase
         array &$events,
         ?string &$mirrorCheckId,
         bool $throwingListener = false,
-        array &$deleted = []
+        array &$deleted = [],
+        ?DumpReport $report = null,
+        bool $throwingIncompleteListener = false
     ): BackupService {
         $result = new ResultEntity();
         $result->setOutput('restic check output');
 
-        $runner = $this->createMockForIntersectionOfInterfaces([BackupInterface::class, DumpFailureAwareInterface::class]);
+        $runner = $this->createMockForIntersectionOfInterfaces([BackupInterface::class, DumpFailureAwareInterface::class, DumpWarningAwareInterface::class]);
         $runner->method('getDumpFailures')->willReturn($dumpFailures);
+        $runner->method('getDumpReport')->willReturn($report);
         // dump runner, files runner (dump folder), check runner: only `restic check` has an output
         $runner->method('getBackupResults')->willReturnOnConsecutiveCalls([], [], [$result]);
         $factory = $this->createMock(BackupRunnerFactory::class);
@@ -928,13 +1038,18 @@ class BackupTest extends TestCase
         });
 
         $dispatcher = new EventDispatcher();
-        foreach ([DatabaseDumpFailedEvent::EVENT_NAME, AfterDatabaseDumpCreatedEvent::NAME, AfterBackupCreatedEvent::NAME] as $name) {
+        foreach ([DatabaseDumpFailedEvent::EVENT_NAME, DatabaseDumpIncompleteEvent::EVENT_NAME, AfterDatabaseDumpCreatedEvent::NAME, AfterBackupCreatedEvent::NAME] as $name) {
             $dispatcher->addListener($name, static function (object $event) use (&$events, $name): void {
                 $events[] = ['name' => $name, 'event' => $event];
             });
         }
         if ($throwingListener) {
             $dispatcher->addListener(DatabaseDumpFailedEvent::EVENT_NAME, static function (): void {
+                throw new \RuntimeException('flow action failed');
+            });
+        }
+        if ($throwingIncompleteListener) {
+            $dispatcher->addListener(DatabaseDumpIncompleteEvent::EVENT_NAME, static function (): void {
                 throw new \RuntimeException('flow action failed');
             });
         }

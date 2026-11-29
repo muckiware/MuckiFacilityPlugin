@@ -10,6 +10,9 @@ div.sw-tabs.muwa-backup-repository-content-tabs {
     .is--inactive {
       color: var(--color-icon-critical-default);
     }
+    .is--warning {
+      color: var(--color-icon-attention-default, var(--color-orange-500, #ffb75d));
+    }
   }
 }
 span.indices-health-check-green,

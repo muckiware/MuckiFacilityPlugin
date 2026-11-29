@@ -156,7 +156,8 @@
         "succeeded": "Erfolgreich",
         "failed": "Fehlgeschlagen",
         "skipped": "Übersprungen",
-        "aborted": "Abgebrochen"
+        "aborted": "Abgebrochen",
+        "warning": "Mit Warnung"
       },
       "step": {
         "queued": "Wartet auf Worker",
@@ -253,6 +254,7 @@
       "backupStarted": "Backup „{name}“ wurde gestartet.",
       "backupSucceeded": "Backup „{name}“ wurde erfolgreich abgeschlossen.",
       "backupFailed": "Backup „{name}“ ist fehlgeschlagen: {error}",
+      "backupDumpIncomplete": "Backup „{name}“ abgeschlossen, ungültige Datenbankobjekte wurden übersprungen: {warning}",
       "backupDumpFailed": "Backup „{name}“ wurde ohne vollständige Datenbank abgeschlossen: {error}",
       "restoreSucceeded": "Wiederherstellung von Snapshot „{snapshot}“ aus „{name}“ wurde erfolgreich abgeschlossen.",
       "restoreFailed": "Wiederherstellung von Snapshot „{snapshot}“ aus „{name}“ ist fehlgeschlagen: {error}",

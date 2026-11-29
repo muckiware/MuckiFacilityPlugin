@@ -20,7 +20,7 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 
 | | |
 |---|---|
-| Composer-Paket | `muckiware/facility-plugin`, Version `v0.12.0` |
+| Composer-Paket | `muckiware/facility-plugin`, Version `v0.13.0` |
 | Plugin-Klasse | `MuckiFacilityPlugin\MuckiFacilityPlugin` |
 | Shopware im Projekt | `shopware/core` **v6.7.14.0** (Arbeitsprojekt `sw67`; das Repo liegt ggf. in mehreren Shops) |
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
@@ -196,6 +196,32 @@ auf `dumpToFile()` stellen. `runDump()` nutzt spatie-Interna (`guardAgainstIncom
 Zusaetzlich lehnt `Settings::getOwnDumpPathRejection()` Steuerzeichen, `$`, Backtick, `"` und `\` ab
 (`DumpPathRejection::INVALID_CHARACTERS`).
 
+Ungueltige Objekte (`skipInvalidObjects`, Default an): `MysqlDatabaseDumper` implementiert zusaetzlich
+`InspectingDatabaseDumperInterface`. Vor dem Dump prueft `Backup\Database\MysqlObjectInspector` (nur
+`SELECT`/`SHOW`/`information_schema`/`mysql.user`) Views per `SHOW COLUMNS` (Fehler 1356/1449) sowie
+Trigger, Prozeduren, Funktionen und Events auf einen DEFINER, der nicht in `mysql.user` steht
+(synthetischer Code 1449). Routinen nur mit `MysqlDumpOption::ROUTINES`, Events nur mit `EVENTS`, Trigger
+immer. **Verhaltensaenderung seit 0.13.0:** Views mit 1356/1449 liessen den Dump scheitern und werden jetzt
+uebersprungen; Trigger/Routinen/Events mit fehlendem DEFINER liessen ihn **nicht** scheitern (mysqldump dumpt sie),
+sie waren also bisher im Dump und werden jetzt per Default **entfernt** (Definition nur noch in der Begleitdatei,
+manuell wiederherstellen oder `skipInvalidObjects` aus). Bekannte Folge: nutzt ein gueltiger View eine entfernte
+Funktion, scheitert beim Restore `CREATE VIEW` (am Dump-Ende, nach den Daten). Views werden per `--ignore-table` uebersprungen (steht in der `[mysqldump]`-Gruppe der
+Optionsdatei, `MuwaMySql`: Backslashes escaped, `"`/CR/LF/NUL abgewiesen). Die uebrigen Objekte
+entfernt `DumpObjectFilter` (mit `DumpStatementScanner`, quote- und kommentarbewusst) aus der
+Partial-Datei, danach wird geprueft, dass **jedes** erwartete Objekt wirklich entfernt wurde. Der Filter merkt sich
+die letzte `SET sql_mode = '...'`-Zeile (vor oder im `DELIMITER ;;`-Block, `= @saved_sql_mode` setzt zurueck);
+enthaelt sie `NO_BACKSLASH_ESCAPES`, ist der Backslash in `'...'`/`"..."` fuer den Scanner kein Escape
+(`DumpStatementScanner::setBackslashEscapes()`). Sicherheitsnetz: enthaelt ein zu entfernendes Statement nach
+seiner ersten Zeile einen weiteren Statement-Kopf (CREATE-Kopf der Filter-Muster oder `/*!… SET`), wird es
+unveraendert zurueckgeschrieben (Fehlschnitt; Events teilen sich einen `DELIMITER ;;`-Block) — das Objekt gilt
+dann als nicht entfernt und der Dump scheitert laut.
+`SkippedObjectsWriter` schreibt die Definitionen neben den Dump nach `<Dumpname>.skipped-objects.sql`
+(jede nicht leere Zeile beginnt mit `-- `, nicht zum Import gedacht). Ohne uebersprungene Objekte sind
+mysqldump-Aufruf und Optionsdatei byte-identisch zu v0.12.0, es gibt keinen Filterlauf und keine
+Begleitdatei. `muckiware:db:dump` gibt Warnung bzw. fortgesetzten Dump-Fehler auf der CLI aus (`Commands\Dump::printDumpOutcome()`,
+Exit-Code unveraendert). Bei einem Fehlschlag diagnostiziert der Dumper per stderr:
+`Dump failed: mysqldump exit code N: …` (Passwort maskiert via `maskPassword()`).
+
 **mysqldump-Optionen.** Nur aus der Allowlist `Core\MysqlDumpOption` (Enum mit festem Argument je
 Fall) — **nie Freitext**, spatie setzt Optionen ungeschuetzt in den Shell-String. Quelle: eigene
 Verbindung `muwa_database_connection.dump_options` (ListField, `WriteProtected(SYSTEM_SCOPE)`, NULL =
@@ -205,7 +231,9 @@ Default). Der Subscriber legt sie als `extra['dumpOptions']` (`MysqlDatabaseDump
 in die `ResolvedDatabaseConnection`, der Dumper filtert erneut ueber `fromValues()`; fehlt der Key
 (fremder Subscriber), gelten die Defaults. Neue Option = Enum-Fall + `config.xml`-Bool + `DUMP_OPTIONS`
 in `muwa-database-connection-detail/index.js` + Snippets; `MysqlDumpOptionTest` prueft die
-Gleichlaeufigkeit von Enum, `config.xml` und Administration.
+Gleichlaeufigkeit von Enum, `config.xml` und Administration. Die Optionen `ROUTINES`/`EVENTS` steuern
+auch, ob `MysqlObjectInspector` Routinen/Events auf fehlenden DEFINER pruefen muss. `--ignore-table` fuer
+uebersprungene Views kommt nicht aus der Allowlist, sondern aus `MuwaMySql` (Optionsdatei, nie Shell-String).
 
 **Fehlersemantik.** Standardverbindung (`database_connection_id` NULL): das Backup laeuft weiter, der
 Fehler wird aber sichtbar gemacht. Die Runner sammeln ihn (`DumpFailureAwareInterface::getDumpFailures()`),
@@ -215,7 +243,7 @@ Fehler wird aber sichtbar gemacht. Die Runner sammeln ihn (`DumpFailureAwareInte
 `database dump failed: …` mit `createdAt` +1 ms (sonst koennte der gruene gleich alt sein und der
 neueste bleiben). Die Mirror-Message bekommt bewusst die Id des **restic**-Checks — das Repository ist
 intakt, die Spiegelung laeuft. `Backup::getDumpFailure()` liefert den Status; `BackupExecution` meldet
-dann `backupDumpFailed` (warning) statt `backupSucceeded`. Mit `failOnDumpError` bricht der Lauf wie bei
+dann `backupDumpFailed` (warning) statt `backupSucceeded`; der Laufstatus ist dann `warning` (siehe "Warnung statt Fehler"). Mit `failOnDumpError` bricht der Lauf wie bei
 eigenen Verbindungen ab. Eine leere Tabellenliste (`CompleteFilesRunner`) zaehlt als Dump-Fehler —
 `Core\Database\Database::getListOfAllTables()` schluckt DB-Fehler und liefert dann `[]`. mysqldump
 laeuft mit Timeout (`dbDumpTimeout`, Minuten, Default `Defaults::DB_DUMP_TIMEOUT_MINUTES` = 240), weil
@@ -224,6 +252,20 @@ ein haengender Dump sonst den globalen Lock `mucki-facility.backup` (TTL `null`)
 nicht gefunden, Passwort nicht aufloesbar, kein Subscriber/Dumper, Dump fehlgeschlagen) wirft
 `DatabaseBackupFailedException` mit Verbindungsnamen und bricht den ganzen `createBackup()`-Lauf ab; es
 gibt **keinen** Fallback auf `DATABASE_URL` und keinen leeren Dump im restic-Repository.
+
+**Warnung statt Fehler.** Uebersprungene Objekte sind kein Dump-Fehler: der Dump ist erfolgreich, aber
+unvollstaendig. Die Runner implementieren `DumpWarningAwareInterface`; `Services\Backup::getDumpWarning()`
+liefert den Text, `getDumpReport()` den `Entity\DumpReport` (aus `DatabaseInspection` via
+`DumpReport::fromInspection()`, erzeugt im Runner, weil der den Namen der Begleitdatei kennt; enthaelt
+**keine** Definitionen und keine Zugangsdaten). `createCheckItem()` speichert dazu einen Check mit
+Prefix `Backup::DUMP_INCOMPLETE_PREFIX` (`database dump incomplete: `, Status max.
+`CHECK_FAILED_MAX_LENGTH` Zeichen), die Administration zeigt ihn als Warnung (nicht rot).
+`DatabaseDumpIncompleteEvent` (Flow-Builder-Trigger `mucki_facility.database_dump.incomplete`) wird dafuer
+ausgeloest. `BackupExecution::reportDumpOutcome()` setzt in beiden Faellen — uebersprungene Objekte **und**
+fortgesetzter Dump-Fehler der Standardverbindung — den Laufstatus `BackupRunStatus::WARNING` (der
+Dump-Fehler war frueher `succeeded` mit Fehlertext). **Ein Dump-Fehler gewinnt**: sind beide gesetzt, gilt
+`getDumpFailure()` (Benachrichtigung `backupDumpFailed`), sonst `backupDumpIncomplete`. Der Report landet
+in `muwa_backup_run.dump_report`. Ein roter restic-Check bleibt `failed` und hat Vorrang vor `warning`.
 
 **DB-Passwort.** `Services\Content\DatabasePasswordResolver`: Quellen `encrypted`/`env`/`file`, kein
 `plain`. `env` nur mit Praefix `MUWA_DB_`, `file` nur unterhalb `<projectDir>/var/secrets/` (`realpath()`,
@@ -275,7 +317,7 @@ Alle Tabellen kommen aus `src/Migration/`, DAL-Registrierung per `shopware.entit
 | `muwa_database_connection` | Eigene Datenbankverbindung fuer das DB-Backup (`name`, `type`, `host`, `port`, `database_name`, `username`, `password`, `password_source`, `dump_options`, `custom_fields`), Migrationen `Migration1794470400`, `Migration1794916800` (`dump_options`) | 1:n Backup-Repositories |
 | `muwa_s3_connection` | S3-Verbindung (`name`, `provider` aws/minio/ceph/other, `endpoint`, `region`, `access_key_id`, `secret_access_key`, `secret_source`, `custom_fields`), Migration `Migration1794830400` | 1:n Backup-Repositories (`ON DELETE RESTRICT`) |
 | `muwa_backup_repository_uploads` | Historie der Spiegel-Laeufe (`status`, `trigger_source`, `bucket`, `prefix`, `s3_connection_name`, Zeiten, `files_uploaded/deleted/unchanged`, `bytes_uploaded`, `message`) | n:1 Repository (`ON DELETE CASCADE`) |
-| `muwa_backup_run` | Persistenter Laufstatus je Backup-Lauf (`trigger_source` manual/schedule/cli, `status` waiting/running/succeeded/failed/aborted/skipped, `step`, `step_detail`, `error`, Zeiten), `Migration1795860000`. Schreibgeschuetzte Entity: alle Felder `WriteProtected(SYSTEM_SCOPE)`, geschrieben nur ueber `BackupRun\BackupRunTracker` (DBAL). Wird beim Deinstallieren vor `muwa_backup_repository` gedroppt | n:1 Repository, OneToMany `backupRuns` mit `CascadeDelete` |
+| `muwa_backup_run` | Persistenter Laufstatus je Backup-Lauf (`trigger_source` manual/schedule/cli, `status` waiting/running/succeeded/warning/failed/aborted/skipped, `step`, `step_detail`, `error`, `dump_report` JSON = Report der uebersprungenen DB-Objekte ohne Definitionen, Zeiten), `Migration1795860000`, `dump_report` seit `Migration1795910400`. Schreibgeschuetzte Entity: alle Felder `WriteProtected(SYSTEM_SCOPE)`, geschrieben nur ueber `BackupRun\BackupRunTracker` (DBAL). Wird beim Deinstallieren vor `muwa_backup_repository` gedroppt | n:1 Repository, OneToMany `backupRuns` mit `CascadeDelete` |
 | `muwa_backup_repository.mirror_s3_connection_id` / `mirror_s3_bucket` / `mirror_s3_prefix` | Spiegelziel je Repository, NULL = keine Spiegelung | n:1 S3-Verbindung |
 
 `repository_password` traegt `removeFlag(ApiAware::class)` — das Passwort darf nie ueber die
@@ -294,7 +336,8 @@ fremden Bucket umbiegen und die gespeicherten Zugangsdaten dorthin schicken (ana
 
 Plain-PHP-Structs (kein DAL) in `src/Entity/`: `BackupRepositorySettings` (das zentrale DTO, wird
 von `CreateBackupMessage` geerbt), `BackupPathEntity`, `ForgetTypes`, `RepositoryInitInputs`,
-`CreateBackupEntity`.
+`CreateBackupEntity`, `SkippedDatabaseObject`, `DatabaseInspection` (Ergebnis des `MysqlObjectInspector`),
+`DumpReport` (JSON-Report je Lauf, `VERSION` 1).
 
 ## API-Routes (nur `_routeScope: api`)
 
@@ -345,7 +388,8 @@ durch die ACL-geschuetzte `prepare`-Route. Gespeichert werden die Tokens im Serv
 `cache.object` stellen: Shopware setzt `cache.app` in `dev` auf `cache.adapter.array`, dort ueberlebt
 der Token den Prepare-Request nicht (404 `MUWA_INVALID_DOWNLOAD_TOKEN`). Die test-Umgebung biegt
 `cache.object` auf Filesystem um und verdeckt das — daher `RestoreDownloadTokenStorageTest`. `RestoreDirectoryBrowser` listet Ordner und alle regulaeren
-Dateien, `downloadable` ist nur fuer Dumps (`.backup.sql`, `.backup.sql.gz`, `.backup.sql.tar.gz`) true;
+Dateien, `downloadable` ist nur fuer Dumps (`.backup.sql`, `.backup.sql.gz`, `.backup.sql.tar.gz`) und die
+Begleitdatei `.skipped-objects.sql` (`COMPANION_FILE_SUFFIXES`) true, Loeschen (`deleteDumpFile()`) gilt fuer beide;
 `resolveDownloadFile()` lehnt alles andere ab. Symlinks werden uebersprungen, und der Browser liefert die Zustaende
 `ok`/`notConfigured`/`notAllowed`/`empty`. `RouteAclTest` fuehrt diese Route explizit als einzige
 erlaubte Public-Route; weitere Public-Routes duerfen dort nicht ohne Begruendung ergaenzt werden.
@@ -381,7 +425,9 @@ implementieren `AsyncMessageInterface`. Handler: `CreateBackupHandler`, `Restore
 
 `CreateBackupMessage` traegt zusaetzlich `?string $runId` (Id des `muwa_backup_run`; nie ein Passwort).
 `CreateBackupHandler` **wirft nie mehr** — damit gibt es keine Messenger-Retries fuer fehlgeschlagene
-Backups; Fehler stehen im Lauf (`failed`, roter restic-Check) bzw. als Benachrichtigung. Ist der globale
+Backups; Fehler stehen im Lauf (`failed`, roter restic-Check) bzw. als Benachrichtigung. Ein Lauf mit
+gesicherten Dateien, aber unvollstaendigem DB-Dump (uebersprungene Objekte oder fortgesetzter Dump-Fehler)
+endet mit `warning` (inkl. `dump_report`). Ist der globale
 Backup-Lock belegt, wird dieselbe Message mit `DelayStamp` 30 s erneut dispatcht (Schritt
 `waiting_for_lock`). Alte Messages ohne `runId` bekommen einen manuellen Lauf. Schedule und CLI legen
 eigene Laeufe an (`schedule`/`cli`), reihen nicht ein; belegter Lock → Lauf `skipped`. Haengende Laeufe
@@ -419,7 +465,8 @@ Handler wirft nie (Fehler werden als Benachrichtigung gemeldet); auch er hat Han
 ## Konfiguration
 
 `src/Resources/config/config.xml` definiert:
-`active`, `activeDbBackup`, `compressDbBackup`, `failOnDumpError`, `dbDumpTimeout`, `resticTimeout`, `mysqldump<Option>` (je ein Bool pro
+`active`, `activeDbBackup`, `compressDbBackup`, `failOnDumpError`, `skipInvalidObjects` (Bool, Default `true`,
+nie gespeichert = `true`; global, `Settings::isSkipInvalidObjectsEnabled()`), `dbDumpTimeout`, `resticTimeout`, `mysqldump<Option>` (je ein Bool pro
 `Core\MysqlDumpOption`, nur Standardverbindung), `useOwnResticPath`, `ownPathResticBinary`,
 `numberOfValidDaysInCart`, `numberOfValidDaysInLogEntry`, `showDashboardWidget`,
 `showS3MirrorDashboardWidget`.
@@ -446,8 +493,9 @@ Dashboard. Eingehaengt per `Component.override('sw-dashboard-index')` in den Blo
 `sw_dashboard_index_content_info_grid` (in 6.6 und 6.7 identisch). Das Widget blendet sich selbst
 aus, wenn `showDashboardWidget` nicht gesetzt ist oder die ACL-Rolle
 `muwa_backup_repository.viewer` fehlt. Eine S3-Spalte hat es seit 0.10.0 nicht mehr (siehe S3-Dashboard-Widget).
-Check-Status-Faerbung: enthaelt (case-insensitive) `no errors were found` → success,
-`error|fatal|fail` → danger, sonst info. Achtung: `system:config:set` ohne `--json` speichert den
+Check-Status-Faerbung: enthaelt (case-insensitive) `no errors were found` → success, beginnt mit dem Prefix
+`database dump incomplete` (`Backup::DUMP_INCOMPLETE_PREFIX`) → warning (wird **vor** `error|fatal|fail` geprueft,
+weil der Statustext Fehlertexte enthalten kann), `error|fatal|fail` → danger, sonst info. Achtung: `system:config:set` ohne `--json` speichert den
 String `"true"` — das Widget akzeptiert beides.
 
 **S3-Dashboard-Widget.** `component/muwa-s3-mirror-status-dashboard-widget` ist eine eigene Karte
@@ -553,6 +601,15 @@ Upstream-Bugs, sie gehoeren in einen Issue/PR gegen `muckiware/facility-plugin`.
     Migration oder sonstiger PHP-Code auf, ist das eine verirrte Kopie, kein Stand, der nach `src/`
     gehoert.
 
+**Dump-Auswertung ungueltiger Objekte**
+
+12. ~~`DumpStatementScanner` behandelt den Backslash immer als Escape~~ — **behoben**: der Filter wertet
+    `SET sql_mode` (`NO_BACKSLASH_ESCAPES`) aus, und ein Fehlschnitt ueber einen weiteren Statement-Kopf wird
+    unveraendert zurueckgeschrieben. Rest-Unschaerfe: ein per Server-Default (ohne `SET sql_mode`-Zeile im Dump)
+    gesetztes `NO_BACKSLASH_ESCAPES` wird nicht erkannt; dann greift nur das Sicherheitsnetz.
+13. MariaDB als **Server** ist fuer das Dump-Format ungetestet. Die Fixtures stammen von einem MySQL-8.4-Server
+    mit mysqldump 8.4 und mariadb-dump 10.11 als Clients.
+
 ## Shopware 6.6 **und** 6.7 parallel
 
 Das Plugin laeuft auf beiden Majors (`composer.json`: `shopware/core: ~6.6.0 || ~6.7.0`).
@@ -641,6 +698,9 @@ muckiware/facility-plugin 6.8` laufen lassen — dort fallen die `sw-*`-Wrapper 
   remote loescht; keine zweite Loesch-Stelle anlegen. Neue Mirror-Felder `WriteProtected(SYSTEM_SCOPE)` halten.
 - Bekannte Falle: der erste Admin-Build nach dem Hinzufuegen von Entities kann
   `bin/console cache:clear -e prod --no-warmup` brauchen.
+- Neue Arten von DB-Objekten bzw. Skip-Regeln laufen ueber `Backup\Database\MysqlObjectInspector`
+  (inkl. Entfernen in `DumpObjectFilter` und Begleitdatei). Die Pruefung "jedes erwartete Objekt wurde aus
+  dem Dump entfernt" nie abschwaechen: sonst landen ungueltige Objekte unbemerkt im Dump und das Restore bricht.
 - Neuer Datenbanktyp = Subscriber auf `ResolveDatabaseConnectionEvent` + `DatabaseDumperInterface`,
   nicht die Runner anfassen. Die Table-Cleanup-Runner bleiben auf der Systemverbindung.
 - Cleanup-Code nur gegen eine Wegwerf-Datenbank testen. Der Tabellentausch selbst ist seit dem

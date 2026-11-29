@@ -39,6 +39,9 @@ class BackupRunEntity extends Entity
      */
     protected string $source;
     protected ?string $error = null;
+
+    /** @var array<string, mixed>|null */
+    protected ?array $dumpReport = null;
     protected ?\DateTimeInterface $queuedAt = null;
     protected ?\DateTimeInterface $startedAt = null;
     protected ?\DateTimeInterface $finishedAt = null;
@@ -64,6 +67,11 @@ class BackupRunEntity extends Entity
 
     public function getError(): ?string { return $this->error; }
     public function setError(?string $error): void { $this->error = $error; }
+
+    /** @return array<string, mixed>|null */
+    public function getDumpReport(): ?array { return $this->dumpReport; }
+    /** @param array<string, mixed>|null $dumpReport */
+    public function setDumpReport(?array $dumpReport): void { $this->dumpReport = $dumpReport; }
 
     public function getQueuedAt(): ?\DateTimeInterface { return $this->queuedAt; }
     public function setQueuedAt(?\DateTimeInterface $queuedAt): void { $this->queuedAt = $queuedAt; }

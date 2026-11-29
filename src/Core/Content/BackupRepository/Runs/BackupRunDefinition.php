@@ -22,6 +22,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\Required;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\WriteProtected;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IdField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IntField;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\JsonField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\ManyToOneAssociationField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\StringField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\UpdatedAtField;
@@ -66,6 +67,7 @@ class BackupRunDefinition extends EntityDefinition
             (new IntField('step_total', 'stepTotal'))->addFlags(new ApiAware(), $ro()),
             (new StringField('source', 'source', 16))->addFlags(new Required(), new ApiAware(), $ro()),
             (new StringField('error', 'error', 1024))->addFlags(new ApiAware(), $ro()),
+            (new JsonField('dump_report', 'dumpReport'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('queued_at', 'queuedAt'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('started_at', 'startedAt'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('finished_at', 'finishedAt'))->addFlags(new ApiAware(), $ro()),

@@ -6,6 +6,8 @@ const { Component, Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
 
 const CHECK_STATUS_OK = 'no errors were found';
+// Same prefix as PHP `Services\Backup::DUMP_INCOMPLETE_PREFIX` (without the trailing ": ").
+const CHECK_STATUS_WARNING_PREFIX = 'database dump incomplete';
 const RUN_POLL_ACTIVE_MS = 5000;
 const RUN_POLL_IDLE_MS = 30000;
 const ACTIVE_RUN_STATUSES = ['waiting', 'running'];
@@ -13,6 +15,7 @@ const RUN_VARIANTS = {
     waiting: 'neutral',
     running: 'info',
     succeeded: 'success',
+    warning: 'warning',
     failed: 'danger',
     aborted: 'danger',
     skipped: 'warning'
@@ -248,6 +251,16 @@ Component.register('muwa-backup-repository-list', {
             const latestCheck = this.getLatestCheck(item);
 
             return latestCheck !== null && latestCheck.checkStatus === CHECK_STATUS_OK;
+        },
+
+        isCheckStatusWarning(item) {
+            const latestCheck = this.getLatestCheck(item);
+
+            if (latestCheck === null || typeof latestCheck.checkStatus !== 'string') {
+                return false;
+            }
+
+            return latestCheck.checkStatus.trim().toLowerCase().startsWith(CHECK_STATUS_WARNING_PREFIX);
         },
 
         getLatestStats(item) {
