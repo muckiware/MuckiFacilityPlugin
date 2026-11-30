@@ -120,16 +120,42 @@ final class BackupRunStatusAdministrationTest extends TestCase
         self::assertStringNotContainsString("\$tc('muwa-backup-repository.run.", $component);
     }
 
-    public function testStepLineOnlyForActiveRunsAndErrorLineForFinishedRuns(): void
+    public function testStepLineOnlyForActiveRunsAndErrorModalForFinishedRuns(): void
     {
         $template = $this->read('page/muwa-backup-repository-list/muwa-backup-repository-list.html.twig');
         $component = $this->read('page/muwa-backup-repository-list/index.js');
 
         self::assertStringContainsString('v-if="isRunActive(getRun(item)) && getRun(item).step"', $template);
-        self::assertStringContainsString('v-else-if="!isRunActive(getRun(item)) && getRun(item).error"', $template);
-        self::assertStringContainsString(':title="getRun(item).error"', $template);
         self::assertStringNotContainsString("status === 'failed'", $template);
         self::assertStringContainsString('isRunActive(run) {', $component);
+
+        // the error message of a finished run is only reachable via the "show more" button (modal)
+        $start = strpos($template, '<muwa-long-text');
+        self::assertIsInt($start);
+        $end = strpos($template, '</muwa-long-text>', $start);
+        self::assertIsInt($end);
+        $longText = substr($template, $start, $end - $start);
+        self::assertStringContainsString('v-if="!isRunActive(getRun(item)) && getRun(item).error"', $longText);
+        self::assertStringContainsString(':text="getRun(item).error"', $longText);
+        self::assertStringContainsString(':show-text="false"', $longText);
+        self::assertStringContainsString(':max-length="0"', $longText);
+        self::assertStringNotContainsString('{{ getRun(item).error }}', $template);
+    }
+
+    public function testFinishedAtIsShownInModalOnlyNotInGridCell(): void
+    {
+        $template = $this->read('page/muwa-backup-repository-list/muwa-backup-repository-list.html.twig');
+        $longTextTemplate = $this->read('component/muwa-long-text/muwa-long-text.html.twig');
+
+        self::assertStringContainsString('#modal-before', $template);
+        self::assertStringContainsString("'muwa-backup-repository.run.finishedAt'", $template);
+        self::assertStringNotContainsString('muwa-backup-repository-list__run-date', $template);
+        self::assertStringContainsString('<slot name="modal-before"></slot>', $longTextTemplate);
+
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $snippets = json_decode($this->read('snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertStringContainsString('{date}', $snippets['muwa-backup-repository']['run']['finishedAt'], $locale);
+        }
     }
 
     public function testFilesStepDecidesOnTotalAndPassesZeroCurrent(): void
