@@ -41,6 +41,17 @@ All notable changes to this project will be documented in this file.
   `warning` instead of `succeeded`.
 - mysqldump errors are readable: `Dump failed: mysqldump exit code N: <message>` instead of a generic
   text; the password is masked.
+- Repository list, column "Backup status": the message of a finished run (error or warning) and its finish
+  time are no longer shown in the grid cell. The cell shows the status label and a "show more" button,
+  which opens a modal with the finish time and the full message.
+- Dashboard widget "Backup status", column "Check status": shows only a short label (OK, Warning, Error,
+  Notice) instead of the full check text, e.g. `database dump incomplete: skipped 1 object: ...`. A status
+  that is not OK gets a "show more" button that opens the full text in a modal.
+- Dashboard widgets "Backup status" and "S3 transfer status": the grid settings (gear icon at the right of
+  the table header) let every admin user show or hide columns and change their order; the settings are
+  stored per user.
+- The component `muwa-long-text` has a new slot `modal-before` for additional content above the text in
+  the modal.
 
 ### Added
 - Persistent backup run status in the repository list: new column "Backup status" shows a label
@@ -59,7 +70,7 @@ All notable changes to this project will be documented in this file.
   (initial TTL 300 s) are not suitable. A run that was aborted by mistake is corrected by the owning
   process when it finishes.
 - The list shows the step line only for waiting/running runs; failed, aborted and skipped runs show the
-  reason instead, and the list keeps its sorting and page when it reloads after a run ended.
+  reason instead (behind a "show more" button, see "Changed"), and the list keeps its sorting and page when it reloads after a run ended.
 
 ### Changed
 - Starting a backup for a repository that already has a waiting or running run is rejected with HTTP 409
