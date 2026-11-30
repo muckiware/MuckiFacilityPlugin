@@ -150,6 +150,7 @@
       "durationHours": "{value} h"
     },
     "run": {
+      "finishedAt": "Finished on {date}",
       "status": {
         "waiting": "Waiting",
         "running": "Running",
