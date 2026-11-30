@@ -27,6 +27,7 @@
             <file>tests/Controller/RouteAclTest.php</file>
             <file>tests/Controller/BackupControllerTest.php</file>
             <file>tests/Controller/BackupRunControllerTest.php</file>
+            <file>tests/Controller/DumpReportControllerTest.php</file>
             <file>tests/Controller/BackupRepositoryHooksControllerTest.php</file>
             <file>tests/Controller/DatabaseConnectionControllerTest.php</file>
             <file>tests/Controller/InitBackupRepositoryControllerTest.php</file>
@@ -103,6 +104,7 @@
             <file>tests/BackupRun/BackupRunSchemaTest.php</file>
             <file>tests/BackupRun/BackupRunTrackerTest.php</file>
             <file>tests/BackupRun/BackupRunTrackerHealTest.php</file>
+            <file>tests/BackupRun/DumpReportReaderTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

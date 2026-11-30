@@ -345,6 +345,24 @@ DEFINER), or switch `skipInvalidObjects` off to keep objects with a missing DEFI
 Known consequence: if a removed function is used by a valid view, `CREATE VIEW` fails on restore. mysqldump creates
 views at the end of the dump, after the data, so the data is already imported when the restore stops there.
 
+### Database dump reports
+Administration → Settings → Plugins → **Database dump reports**
+
+Read-only overview of the latest database dump report of every backup repository. The grid shows repository, run
+status, finish time, the skipped objects (`view frontend (1356)`, `trigger name on table (1449)`) and the companion
+file. The report shown is the one of the latest finished run that has a report, so a later skipped run (or one that
+failed before the dump) does not hide it; if the latest finished run is a different one, its status and finish time
+are shown as a second line in the status column. By default only repositories with skipped objects or without a
+report are listed; the switch **Show all** lists every repository. If the DEFINER check was not possible
+(`mysql.user` not readable), a hint is shown.
+
+API: `GET /api/_action/muwa/backup/dump-reports`, protected by the ACL privilege `muwa_backup_repository:read`.
+Response: `{"reports": [{repositoryId, repositoryName, runId, status, finishedAt, report, latestStatus,
+latestFinishedAt}]}`, one entry per active repository with a finished run. `runId`/`status`/`finishedAt`/`report`
+belong to the latest finished run with a dump report; `latestStatus`/`latestFinishedAt` to the latest finished run
+overall (may be the same run). A repository without any report is listed with its latest run and `report` `null`
+(state unknown).
+
 ## Database connections
 By default a backup dumps the system database (`DATABASE_URL`). With a database connection a backup
 configuration dumps another database instead, on the same server or on another host.

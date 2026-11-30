@@ -20,6 +20,15 @@
                 <argument type="service" id="service_container"/>
             </call>
         </service>
+        <service id="MuckiFacilityPlugin\BackupRun\DumpReportReader">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Controller\DumpReportController" public="true">
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\DumpReportReader"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
         <service id="MuckiFacilityPlugin\Controller\DatabaseConnectionController" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\DatabaseConnectionRepository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\DatabaseConnectionResolver"/>
