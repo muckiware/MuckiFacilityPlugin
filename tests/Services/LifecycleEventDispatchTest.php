@@ -3,6 +3,8 @@ namespace MuckiFacilityPlugin\tests\Services;
 
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Backup\BackupRunnerFactory;
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\Core\BackupRunStep;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
@@ -100,6 +102,71 @@ class LifecycleEventDispatchTest extends TestCase
         static::assertSame([$result], $finishedEvent->getResults());
         static::assertNull($finishedEvent->getPrimaryError());
         static::assertTrue($finishedEvent->isCoreSucceeded());
+    }
+
+    /**
+     * @return array{0: BackupRunTracker, 1: \ArrayObject<int, string>}
+     */
+    private function createStepRecordingTracker(): array
+    {
+        $steps = new \ArrayObject();
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('step')->willReturnCallback(
+            static function (BackupRunStep $step, ?int $current = null, ?int $total = null) use ($steps): void {
+                $steps[] = $step->value . ($current === null ? '' : '(' . $current . '/' . $total . ')');
+            }
+        );
+
+        return [$tracker, $steps];
+    }
+
+    private function createPathEntity(string $path, int $position): BackupPathEntity
+    {
+        $entity = new BackupPathEntity();
+        $entity->setBackupPath($path);
+        $entity->setPosition($position);
+
+        return $entity;
+    }
+
+    public function testRunReportsStepsInOrder(): void
+    {
+        [$tracker, $steps] = $this->createStepRecordingTracker();
+        $settings = new BackupRepositorySettings();
+        $settings->setBackupRepositoryId(Uuid::randomHex());
+        $settings->setBackupType(BackupTypes::COMPLETE_DATABASE_SINGLE_FILE->value);
+        $settings->setBackupPaths([$this->createPathEntity('/a', 0), $this->createPathEntity('/b', 1)]);
+
+        $service = $this->createMinimalBackupService(
+            new EventDispatcher(),
+            $this->createMock(RepositoryStats::class),
+            null,
+            null,
+            $tracker
+        );
+        $service->createBackup($settings);
+
+        static::assertSame(['db_dump', 'db_upload', 'files(0/2)', 'check', 'snapshots'], $steps->getArrayCopy());
+    }
+
+    public function testFilesOnlyRunSkipsDatabaseSteps(): void
+    {
+        [$tracker, $steps] = $this->createStepRecordingTracker();
+        $settings = new BackupRepositorySettings();
+        $settings->setBackupRepositoryId(Uuid::randomHex());
+        $settings->setBackupType(BackupTypes::NONE_DATABASE->value);
+        $settings->setBackupPaths([$this->createPathEntity('/a', 0)]);
+
+        $service = $this->createMinimalBackupService(
+            new EventDispatcher(),
+            $this->createMock(RepositoryStats::class),
+            null,
+            null,
+            $tracker
+        );
+        $service->createBackup($settings);
+
+        static::assertSame(['files(0/1)', 'check', 'snapshots'], $steps->getArrayCopy());
     }
 
     public function testDatabaseDumpEventsAreDispatchedAroundSuccessfulDump(): void
@@ -541,7 +608,8 @@ class LifecycleEventDispatchTest extends TestCase
         EventDispatcher $dispatcher,
         RepositoryStats $repositoryStats,
         ?ManageRepository $manage = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?BackupRunTracker $runTracker = null
     ): Backup {
         $runner = $this->createMock(BackupInterface::class);
         $runner->method('getBackupResults')->willReturn([]);
@@ -559,7 +627,8 @@ class LifecycleEventDispatchTest extends TestCase
             $this->createMock(CliOutput::class),
             $repositoryStats,
             $dispatcher,
-            $this->createMock(MessageBusInterface::class)
+            $this->createMock(MessageBusInterface::class),
+            $runTracker
         );
     }
 

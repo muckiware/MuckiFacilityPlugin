@@ -13,7 +13,15 @@ const CONFIG_KEY_SHOW_WIDGET = `${CONFIG_DOMAIN}.showDashboardWidget`;
 // Last line of a successful `restic check`, see muckiware/restic integration tests.
 // Same rule as PHP `Core\CheckStatus::isHealthy()`: case-insensitive "contains".
 const CHECK_STATUS_SUCCESS = 'no errors were found';
+// Same prefix as PHP `Services\Backup::DUMP_INCOMPLETE_PREFIX` (without the trailing ": ").
+const CHECK_STATUS_WARNING_PREFIX = 'database dump incomplete';
 const CHECK_STATUS_ERROR_PATTERN = /error|fatal|fail/i;
+const CHECK_STATUS_LABELS = {
+    success: 'muwa-backup-repository.dashboard.checkOk',
+    warning: 'muwa-backup-repository.dashboard.checkWarning',
+    danger: 'muwa-backup-repository.dashboard.checkError',
+    info: 'muwa-backup-repository.dashboard.checkInfo'
+};
 
 /**
  * Dashboard card with the latest repository status (`muwa_backup_repository_stats`) of every
@@ -154,6 +162,9 @@ Component.register('muwa-backup-status-dashboard-widget', {
             if (this.isHealthyCheckStatus(item.checkStatus)) {
                 return 'success';
             }
+            if (item.checkStatus.trim().toLowerCase().startsWith(CHECK_STATUS_WARNING_PREFIX)) {
+                return 'warning';
+            }
             if (CHECK_STATUS_ERROR_PATTERN.test(item.checkStatus)) {
                 return 'danger';
             }
@@ -167,10 +178,14 @@ Component.register('muwa-backup-status-dashboard-widget', {
             if (!item.checkStatus) {
                 return this.$t('muwa-backup-repository.dashboard.noCheck');
             }
-            if (this.isHealthyCheckStatus(item.checkStatus)) {
-                return this.$t('muwa-backup-repository.dashboard.checkOk');
-            }
-            return item.checkStatus;
+            // only a short label in the grid cell, the full status text is shown in a modal
+            return this.$t(CHECK_STATUS_LABELS[this.checkStatusVariant(item)] ?? CHECK_STATUS_LABELS.info);
+        },
+
+        hasCheckStatusDetails(item) {
+            return typeof item.checkStatus === 'string'
+                && item.checkStatus.trim() !== ''
+                && !this.isHealthyCheckStatus(item.checkStatus);
         },
 
         formatBytes(value) {

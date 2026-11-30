@@ -11,6 +11,7 @@
  */
 namespace MuckiFacilityPlugin\Services;
 
+use MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter;
 use MuckiFacilityPlugin\Exception\InvalidBrowsePathException;
 use MuckiFacilityPlugin\Services\Content\BackupRepository;
 
@@ -22,6 +23,7 @@ use MuckiFacilityPlugin\Services\Content\BackupRepository;
 class RestoreDirectoryBrowser
 {
     public const DUMP_FILE_SUFFIXES = ['.backup.sql.tar.gz', '.backup.sql.gz', '.backup.sql'];
+    public const COMPANION_FILE_SUFFIXES = [SkippedObjectsWriter::SUFFIX];
     public const MAX_ENTRIES = 1000;
     protected const MAX_PATH_LENGTH = 4096;
 
@@ -70,7 +72,7 @@ class RestoreDirectoryBrowser
         }
 
         $file = $this->resolveInside($root, $relativePath);
-        if ($relativePath === '' || !is_file($file) || !is_readable($file) || !$this->isDumpFile($file)) {
+        if ($relativePath === '' || !is_file($file) || !is_readable($file) || !$this->isDownloadableFile($file)) {
             throw new InvalidBrowsePathException('File is not a downloadable dump');
         }
 
@@ -92,7 +94,7 @@ class RestoreDirectoryBrowser
         }
 
         $file = $this->resolveInside($root, $relativePath);
-        if ($relativePath === '' || is_link($root . '/' . $relativePath) || !is_file($file) || !$this->isDumpFile($file)) {
+        if ($relativePath === '' || is_link($root . '/' . $relativePath) || !is_file($file) || !$this->isDownloadableFile($file)) {
             throw new InvalidBrowsePathException('File is not a deletable dump');
         }
         if (!unlink($file)) {
@@ -197,9 +199,9 @@ class RestoreDirectoryBrowser
         return $real;
     }
 
-    protected function isDumpFile(string $path): bool
+    protected function isDownloadableFile(string $path): bool
     {
-        foreach (self::DUMP_FILE_SUFFIXES as $suffix) {
+        foreach ([...self::DUMP_FILE_SUFFIXES, ...self::COMPANION_FILE_SUFFIXES] as $suffix) {
             if (str_ends_with($path, $suffix)) {
                 return true;
             }
@@ -292,7 +294,7 @@ class RestoreDirectoryBrowser
             'path' => $this->join($relativePath, $name),
             'size' => (int) filesize($full),
             'modifiedAt' => (new \DateTimeImmutable('@' . (int) filemtime($full)))->format(\DATE_ATOM),
-            'downloadable' => $this->isDumpFile($name) && is_readable($full),
+            'downloadable' => $this->isDownloadableFile($name) && is_readable($full),
         ];
     }
 

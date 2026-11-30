@@ -37,6 +37,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\FieldCollection;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Checks\BackupRepositoryChecksDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepositorySnapshotsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
+use MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
@@ -122,6 +123,12 @@ class BackupRepositoryDefinition extends EntityDefinition
             (new OneToManyAssociationField(
                 'uploads',
                 BackupRepositoryUploadsDefinition::class,
+                'backup_repository_id'
+            ))->addFlags(new CascadeDelete()),
+
+            (new OneToManyAssociationField(
+                'backupRuns',
+                BackupRunDefinition::class,
                 'backup_repository_id'
             ))->addFlags(new CascadeDelete()),
 

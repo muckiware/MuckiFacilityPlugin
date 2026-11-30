@@ -20,6 +20,10 @@ interface SettingsInterface
     public function isCompressDbBackupEnabled(): bool;
     public function isFailOnDumpErrorEnabled(): bool;
     /**
+     * Skip invalid views and objects with a missing DEFINER during the database dump, never saved = true.
+     */
+    public function isSkipInvalidObjectsEnabled(): bool;
+    /**
      * Maximum runtime of one mysqldump process in seconds, 0 = no limit.
      */
     public function getDbDumpTimeout(): int;

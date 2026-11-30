@@ -1,0 +1,29 @@
+{
+  "muwa-dump-reports": {
+    "general": {
+      "mainMenuLabel": "Datenbank-Dump-Berichte",
+      "description": "Beim Datenbank-Dump übersprungene Objekte je Backup-Repository",
+      "title": "Datenbank-Dump-Berichte"
+    },
+    "actions": {
+      "showAll": "Alle anzeigen",
+      "reload": "Aktualisieren"
+    },
+    "columns": {
+      "repository": "Repository",
+      "status": "Laufstatus",
+      "finishedAt": "Beendet",
+      "skippedObjects": "Übersprungene Objekte",
+      "companionFile": "Begleitdatei"
+    },
+    "hints": {
+      "definerCheckUnavailable": "DEFINER-Prüfung nicht möglich (mysql.user nicht lesbar)",
+      "noReport": "Kein Bericht vorhanden",
+      "latestRun": "Letzter Lauf: {status}, {finishedAt}"
+    },
+    "empty": "Keine Repositories mit übersprungenen Objekten",
+    "notification": {
+      "loadError": "Die Berichte konnten nicht geladen werden."
+    }
+  }
+}

@@ -457,6 +457,27 @@ class SettingsTest extends TestCase
         );
     }
 
+    public function testSkipInvalidObjectsDefaultsToTrueWhenNeverSaved(): void
+    {
+        $values = [null, false, true, 'false', '1'];
+        $expected = [true, false, true, false, true];
+
+        foreach ($values as $index => $value) {
+            $config = $this->createMock(SystemConfigService::class);
+            $config->method('get')->willReturnMap([
+                ['MuckiFacilityPlugin.config.skipInvalidObjects', null, $value],
+            ]);
+            $settings = new PluginSettings(
+                $config,
+                $this->createMock(KernelInterface::class),
+                $this->createMock(PluginHelper::class),
+                $this->createMock(LoggerInterface::class)
+            );
+
+            static::assertSame($expected[$index], $settings->isSkipInvalidObjectsEnabled(), var_export($value, true));
+        }
+    }
+
     public function testDbDumpTimeoutIsConfiguredInMinutes(): void
     {
         $values = [null, '', '0', 30, '-5'];

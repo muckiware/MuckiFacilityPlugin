@@ -1,0 +1,29 @@
+{
+  "muwa-dump-reports": {
+    "general": {
+      "mainMenuLabel": "Database dump reports",
+      "description": "Objects skipped during the database dump per backup repository",
+      "title": "Database dump reports"
+    },
+    "actions": {
+      "showAll": "Show all",
+      "reload": "Refresh"
+    },
+    "columns": {
+      "repository": "Repository",
+      "status": "Run status",
+      "finishedAt": "Finished",
+      "skippedObjects": "Skipped objects",
+      "companionFile": "Companion file"
+    },
+    "hints": {
+      "definerCheckUnavailable": "DEFINER check unavailable (mysql.user not readable)",
+      "noReport": "No report available",
+      "latestRun": "Latest run: {status}, {finishedAt}"
+    },
+    "empty": "No repositories with skipped objects",
+    "notification": {
+      "loadError": "The reports could not be loaded."
+    }
+  }
+}

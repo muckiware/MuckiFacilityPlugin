@@ -10,8 +10,9 @@
         <template v-if="statusItems.length" #grid>
             <sw-data-grid
                 :showSelection="false"
-                :showActions="false"
-                :showSettings="false"
+                :showActions="true"
+                :showSettings="true"
+                identifier="muwa-s3-mirror-status-dashboard-widget"
                 :dataSource="statusItems"
                 :columns="statusColumns"
                 :plain-appearance="true"

@@ -34,3 +34,9 @@
         font-size: var(--font-size-xs, 12px);
     }
 }
+
+// The column settings (visibility, order) of sw-data-grid are only rendered with `showActions`,
+// which also adds a row context menu. The widget has no row actions, so that menu is hidden.
+.muwa-s3-mirror-status-dashboard-widget .sw-data-grid__body .sw-data-grid__actions-menu {
+    display: none;
+}

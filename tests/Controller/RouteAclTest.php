@@ -11,9 +11,11 @@ use Symfony\Component\Routing\Attribute\Route;
 
 use MuckiFacilityPlugin\Controller\BackupController;
 use MuckiFacilityPlugin\Controller\BackupRepositoryHooksController;
+use MuckiFacilityPlugin\Controller\BackupRunController;
 use MuckiFacilityPlugin\Controller\BackupRepositoryMirrorController;
 use MuckiFacilityPlugin\Controller\BatchFileController;
 use MuckiFacilityPlugin\Controller\DatabaseConnectionController;
+use MuckiFacilityPlugin\Controller\DumpReportController;
 use MuckiFacilityPlugin\Controller\FilesystemController;
 use MuckiFacilityPlugin\Controller\InitBackupRepositoryController;
 use MuckiFacilityPlugin\Controller\ManageController;
@@ -43,6 +45,16 @@ class RouteAclTest extends TestCase
                 BackupController::class,
                 'process',
                 ['muwa_backup_repository:backup'],
+            ],
+            'backup run status' => [
+                BackupRunController::class,
+                'status',
+                ['muwa_backup_repository:read'],
+            ],
+            'dump reports' => [
+                DumpReportController::class,
+                'reports',
+                ['muwa_backup_repository:read'],
             ],
             'backup schedule' => [
                 ScheduleController::class,

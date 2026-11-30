@@ -20,15 +20,20 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
+use MuckiFacilityPlugin\BackupRun\Exception\BackupAlreadyQueuedException;
+use MuckiFacilityPlugin\Core\BackupRunStatus;
 use MuckiFacilityPlugin\MessageQueue\Message\CreateBackupMessage;
 use MuckiFacilityPlugin\Services\Content\BackupRepository as BackupRepositoryService;
+use MuckiFacilityPlugin\Services\Mirror\ErrorSanitizer;
 
 #[Route(defaults: ['_routeScope' => ['api']])]
 class BackupController extends AbstractController
 {
     public function __construct(
         private readonly MessageBusInterface $messageBus,
-        protected BackupRepositoryService $backupRepositoryService
+        protected BackupRepositoryService $backupRepositoryService,
+        private readonly BackupRunTracker $backupRunTracker
     )
     {}
     #[Route(
@@ -68,7 +73,27 @@ class BackupController extends AbstractController
             );
         }
 
-        $this->messageBus->dispatch(new CreateBackupMessage($backupRepositoryId));
+        $this->backupRunTracker->heal();
+
+        try {
+            $runId = $this->backupRunTracker->queueManual($backupRepositoryId);
+        } catch (BackupAlreadyQueuedException $e) {
+            return new JsonResponse(
+                ['errors' => [[
+                    'code' => 'MUWA_BACKUP_ALREADY_QUEUED',
+                    'detail' => $e->getMessage(),
+                ]]],
+                JsonResponse::HTTP_CONFLICT
+            );
+        }
+
+        try {
+            $this->messageBus->dispatch(new CreateBackupMessage($backupRepositoryId, $runId));
+        } catch (\Throwable $e) {
+            $this->backupRunTracker->finish($runId, BackupRunStatus::FAILED, ErrorSanitizer::sanitize($e));
+            throw $e;
+        }
+
         return new Response('', Response::HTTP_NO_CONTENT);
     }
 }

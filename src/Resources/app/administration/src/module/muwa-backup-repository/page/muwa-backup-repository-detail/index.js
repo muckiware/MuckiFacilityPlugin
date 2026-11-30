@@ -981,11 +981,14 @@ Component.register('muwa-backup-repository-detail', {
             }).catch((exception) => {
 
                 const error = exception.response?.data?.errors?.[0];
+                const errorSnippets = {
+                    'MUWA_REPOSITORY_INACTIVE': 'muwa-backup-repository.create.repositoryInactive',
+                    'MUWA_BACKUP_ALREADY_QUEUED': 'muwa-backup-repository.create.backupAlreadyQueued'
+                };
+                const snippetKey = errorSnippets[error?.code];
                 this.createNotificationError({
                     title: this.$t('muwa-backup-repository.create.error-message'),
-                    message: error?.code === 'MUWA_REPOSITORY_INACTIVE'
-                        ? this.$t('muwa-backup-repository.create.repositoryInactive')
-                        : error?.detail
+                    message: snippetKey ? this.$t(snippetKey) : error?.detail
                 });
 
                 this.isBackupProcessInProgress = false;

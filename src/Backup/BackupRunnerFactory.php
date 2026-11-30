@@ -13,11 +13,13 @@ namespace MuckiFacilityPlugin\Backup;
 
 use Psr\Log\LoggerInterface;
 
+use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Backup\Database\CompleteFileRunner;
 use MuckiFacilityPlugin\Backup\Database\CompleteFilesRunner;
 use MuckiFacilityPlugin\Backup\Database\DumpArchiver;
+use MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter;
 use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 use MuckiFacilityPlugin\Exception\InvalidBackupTypeException;
 use MuckiFacilityPlugin\Services\Helper as PluginHelper;
@@ -33,7 +35,9 @@ class BackupRunnerFactory
         protected LoggerInterface $logger,
         protected SettingsInterface $settings,
         protected ServicesCliOutput $servicesCliOutput,
-        protected DatabaseConnectionResolver $connectionResolver
+        protected DatabaseConnectionResolver $connectionResolver,
+        protected SkippedObjectsWriter $skippedObjectsWriter,
+        protected ?BackupRunTracker $runTracker = null
     ) {}
 
     /**
@@ -52,7 +56,8 @@ class BackupRunnerFactory
                     $this->settings,
                     $createBackup,
                     $this->connectionResolver->resolveForBackup($createBackup),
-                    new DumpArchiver($this->logger)
+                    new DumpArchiver($this->logger),
+                    $this->skippedObjectsWriter
                 );
                 break;
 
@@ -62,7 +67,8 @@ class BackupRunnerFactory
                     $this->settings,
                     $createBackup,
                     $this->connectionResolver->resolveForBackup($createBackup),
-                    new DumpArchiver($this->logger)
+                    new DumpArchiver($this->logger),
+                    $this->skippedObjectsWriter
                 );
                 break;
             case BackupTypes::FILES->value:
@@ -70,7 +76,8 @@ class BackupRunnerFactory
                     $this->logger,
                     $this->settings,
                     $createBackup,
-                    $this->servicesCliOutput
+                    $this->servicesCliOutput,
+                    $this->runTracker
                 );
                 break;
 

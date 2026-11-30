@@ -88,8 +88,26 @@ class Dump extends Commands
             $createBackup->setBackupType($inputBackupType);
 
             $this->backupService->createDump($createBackup);
+            $this->printDumpOutcome($output);
         }
 
         return 0;
+    }
+
+    /**
+     * Prints a failed (continued) or incomplete dump. The exit code stays unchanged: skipped objects are a warning,
+     * and a continued dump failure of the default connection never changed it.
+     */
+    protected function printDumpOutcome(OutputInterface $output): void
+    {
+        $dumpFailure = $this->backupService->getDumpFailure();
+        if ($dumpFailure !== null) {
+            $output->writeln('<error>'.$dumpFailure.'</error>');
+        }
+
+        $dumpWarning = $this->backupService->getDumpWarning();
+        if ($dumpWarning !== null) {
+            $output->writeln('<comment>Warning: '.$dumpWarning.'</comment>');
+        }
     }
 }

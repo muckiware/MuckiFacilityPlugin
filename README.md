@@ -47,6 +47,7 @@ Plugin configuration under:<br>Settings -> Extensions -> My extensions -> MuckiF
 | Global settings - Active                                | Turn plugin on/off global                                                                                       |
 | Global backup settings -> Active database backup        | Turn backup database on/off global, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
 | Global backup settings -> Compress database backup file | Turn on/off compressen for db dump, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
+| Global backup settings -> Skip invalid database objects | On by default. Skips invalid views (error 1356/1449), which made the dump fail, and **removes** triggers, procedures, functions and events with a missing DEFINER from the dump (before 0.13.0 they were dumped). The skipped definitions are saved, commented out, in the companion file `<dump name>.skipped-objects.sql` (restore them manually from there), and the run ends with the status `warning`. Off: invalid views make the dump fail as before, and objects with a missing DEFINER stay in the dump. |
 | Global backup settings -> Use own restic path           | Turn on/off own restic                                                                                          |
 | Global backup settings -> Own path to binary of restic                              | Enter the absolut path to binary file of restic. Example input: ```/var/www/html/bin/restic_0.17.3_linux_386``` |
 | Dashboard -> Show backup status on the dashboard        | Shows a card with the latest repository status (date, next scheduled backup, repository size, number of snapshots, backup duration, check status) of every active backup repository on the administration dashboard. Off by default. Requires the `muwa_backup_repository.viewer` permission and `system_config:read`. |
@@ -184,6 +185,30 @@ At the end of every backup run, the repository statistics (total size, total fil
 snapshots count, file system size) are collected and stored. You can see the latest values,
 plus a history of the last 10 collections, in the __Repository Status__-tab.
 
+### Backup run status
+The repository list shows the state of every backup run in the column __Backup status__ (waiting,
+running, succeeded, warning, failed, aborted, skipped) together with the current step. `warning` (shown as
+"Completed with warnings") means the files were backed up, but the database dump is incomplete or failed. The list updates itself
+while the page is open. If a backup is started while another one is running, it waits and starts
+automatically; starting a backup for a repository that is already waiting or running is rejected.
+Runs interrupted by a killed worker are shown as aborted, and the repository can be started again.
+The last 50 finished runs per repository are kept.
+
+Requirement: the web process and the messenger worker must share a lock store whose locks do not
+expire. In practice this is the flock store (`LOCK_DSN=flock`, the default) with the same temporary
+directory for web and worker, i.e. the same host and the same filesystem view. Interrupted runs are
+detected by checking whether the per-run lock is free.
+
+Not suitable: separate containers for web and worker, or php-fpm with `PrivateTmp` (different
+`sys_get_temp_dir()`): the worker's lock is invisible to the web process, so every running backup is
+marked as aborted. Database (`DoctrineDbalStore`) and Redis lock stores are not suitable either: Symfony
+gives locks without TTL an initial TTL of 300 s and never refreshes it, so the lock of a healthy backup
+expires after 5 minutes and the run is marked as aborted (the final result of the owning process still
+corrects the status at the end of the run).
+
+Manual backups require an asynchronous messenger transport and a running worker. With
+`MESSENGER_TRANSPORT_DSN=sync://` the delay is ignored and a busy lock causes synchronous requeue recursion.
+
 ## Scheduled backups
 Each backup repository can have its own automatic backup schedule. Open the repository in the
 administration and select the __Schedule__-tab. The following options and runtime information are
@@ -304,6 +329,40 @@ The archive contains the plain `*.backup.sql` file and can be unpacked with:
 tar -xzvf 2026-11-03_07-44-36_db.backup.sql.tar.gz
 ```
 
+### Invalid database objects
+With the setting `skipInvalidObjects` (on by default) the dump skips invalid views (error 1356/1449), which made
+the dump fail before. Triggers, procedures, functions and events with a missing DEFINER are **removed** from the dump:
+mysqldump does not fail on them, so before 0.13.0 they were part of the dump and of a restore. The dump contains
+everything else. The definitions of the skipped objects are written to the companion file
+`<dump name>.skipped-objects.sql` (every line is commented out, the file is not meant to be imported). The backup run
+ends with the status `warning`, the check list shows `database dump incomplete: ...`, and the flow builder trigger
+`mucki_facility.database_dump.incomplete` is fired. A report with the skipped objects is stored per run.
+`muckiware:db:dump` prints the warning on the CLI.
+
+After a restore the skipped objects are missing. Recreate them manually from the companion file (with an existing
+DEFINER), or switch `skipInvalidObjects` off to keep objects with a missing DEFINER in the dump as before.
+
+Known consequence: if a removed function is used by a valid view, `CREATE VIEW` fails on restore. mysqldump creates
+views at the end of the dump, after the data, so the data is already imported when the restore stops there.
+
+### Database dump reports
+Administration → Settings → Plugins → **Database dump reports**
+
+Read-only overview of the latest database dump report of every backup repository. The grid shows repository, run
+status, finish time, the skipped objects (`view frontend (1356)`, `trigger name on table (1449)`) and the companion
+file. The report shown is the one of the latest finished run that has a report, so a later skipped run (or one that
+failed before the dump) does not hide it; if the latest finished run is a different one, its status and finish time
+are shown as a second line in the status column. By default only repositories with skipped objects or without a
+report are listed; the switch **Show all** lists every repository. If the DEFINER check was not possible
+(`mysql.user` not readable), a hint is shown.
+
+API: `GET /api/_action/muwa/backup/dump-reports`, protected by the ACL privilege `muwa_backup_repository:read`.
+Response: `{"reports": [{repositoryId, repositoryName, runId, status, finishedAt, report, latestStatus,
+latestFinishedAt}]}`, one entry per active repository with a finished run. `runId`/`status`/`finishedAt`/`report`
+belong to the latest finished run with a dump report; `latestStatus`/`latestFinishedAt` to the latest finished run
+overall (may be the same run). A repository without any report is listed with its latest run and `report` `null`
+(state unknown).
+
 ## Database connections
 By default a backup dumps the system database (`DATABASE_URL`). With a database connection a backup
 configuration dumps another database instead, on the same server or on another host.
@@ -410,8 +469,8 @@ This action will start the restore process of the backup data as a background pr
 
 ### Download restored database dumps
 After a restore, the **Snapshots**-tab shows the panel __Restored database files__ with a read-only tree of the
-restore path. Database dumps (`*.backup.sql`, `*.backup.sql.gz`, `*.backup.sql.tar.gz`) have a download
-button; other files are only listed.
+restore path. Database dumps (`*.backup.sql`, `*.backup.sql.gz`, `*.backup.sql.tar.gz`) and the companion files
+`*.skipped-objects.sql` have a download button; other files are only listed.
 - You need the `muwa_backup_repository:restore` privilege.
 - The restore path of the repository must be an allowed path (it must not overlap with the database
   dump path or point to a system directory); otherwise the panel only shows a generic "restore path not allowed" message.
