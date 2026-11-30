@@ -1,0 +1,91 @@
+{% block muwa_dump_reports_index %}
+<sw-page class="muwa-dump-reports-index">
+
+    {% block muwa_dump_reports_index_smart_bar_header %}
+    <template #smart-bar-header>
+        <h2>{{ $tc('muwa-dump-reports.general.title') }}</h2>
+    </template>
+    {% endblock %}
+
+    {% block muwa_dump_reports_index_smart_bar_actions %}
+    <template #smart-bar-actions>
+        <sw-button :disabled="isLoading" @click="loadReports">
+            {{ $tc('muwa-dump-reports.actions.reload') }}
+        </sw-button>
+    </template>
+    {% endblock %}
+
+    {% block muwa_dump_reports_index_content %}
+    <template #content>
+        <sw-card-view>
+            <sw-card
+                class="muwa-dump-reports-index__card"
+                position-identifier="muwa-dump-reports-index"
+                :is-loading="isLoading"
+            >
+                <div class="muwa-dump-reports-index__toolbar">
+                    <sw-switch-field
+                        v-model:value="showAll"
+                        class="muwa-dump-reports-index__show-all"
+                        :label="$tc('muwa-dump-reports.actions.showAll')"
+                    />
+                </div>
+
+                <sw-alert
+                    v-if="definerCheckUnavailable"
+                    class="muwa-dump-reports-index__definer-hint"
+                    variant="warning"
+                    :closable="false"
+                >
+                    {{ $tc('muwa-dump-reports.hints.definerCheckUnavailable') }}
+                </sw-alert>
+
+                <sw-data-grid
+                    v-if="visibleRows.length > 0"
+                    class="muwa-dump-reports-index__grid"
+                    :data-source="visibleRows"
+                    :columns="columns"
+                    :show-selection="false"
+                    :show-actions="false"
+                    :plain-appearance="true"
+                >
+                    <template #column-status="{ item }">
+                        {{ item.status || '—' }}
+                        <div v-if="item.latestRunDiffers" class="muwa-dump-reports-index__latest-run">
+                            {{ $t('muwa-dump-reports.hints.latestRun', {
+                                status: item.latestStatus,
+                                finishedAt: formatDate(item.latestFinishedAt),
+                            }) }}
+                        </div>
+                    </template>
+
+                    <template #column-finishedAt="{ item }">
+                        {{ formatDate(item.finishedAt) }}
+                    </template>
+
+                    <template #column-skippedObjects="{ item }">
+                        <span v-if="item.summary.state === 'unknown'">
+                            {{ $tc('muwa-dump-reports.hints.noReport') }}
+                        </span>
+                        <ul v-else-if="item.summary.labels.length > 0" class="muwa-dump-reports-index__labels">
+                            <li v-for="label in item.summary.labels" :key="label">{{ label }}</li>
+                        </ul>
+                        <span v-else>—</span>
+                    </template>
+
+                    <template #column-companionFile="{ item }">
+                        {{ item.report?.companionFile || '—' }}
+                    </template>
+                </sw-data-grid>
+
+                <sw-empty-state
+                    v-else-if="!isLoading"
+                    :title="$tc('muwa-dump-reports.empty')"
+                    :absolute="false"
+                />
+            </sw-card>
+        </sw-card-view>
+    </template>
+    {% endblock %}
+</sw-page>
+{% endblock %}

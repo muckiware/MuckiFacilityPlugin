@@ -15,6 +15,7 @@ use MuckiFacilityPlugin\Controller\BackupRunController;
 use MuckiFacilityPlugin\Controller\BackupRepositoryMirrorController;
 use MuckiFacilityPlugin\Controller\BatchFileController;
 use MuckiFacilityPlugin\Controller\DatabaseConnectionController;
+use MuckiFacilityPlugin\Controller\DumpReportController;
 use MuckiFacilityPlugin\Controller\FilesystemController;
 use MuckiFacilityPlugin\Controller\InitBackupRepositoryController;
 use MuckiFacilityPlugin\Controller\ManageController;
@@ -48,6 +49,11 @@ class RouteAclTest extends TestCase
             'backup run status' => [
                 BackupRunController::class,
                 'status',
+                ['muwa_backup_repository:read'],
+            ],
+            'dump reports' => [
+                DumpReportController::class,
+                'reports',
                 ['muwa_backup_repository:read'],
             ],
             'backup schedule' => [

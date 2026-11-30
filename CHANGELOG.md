@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ### [0.12.0]
 
 ### Added
+- Database dump reports administration module (Settings → Plugins → **Database dump reports**): read-only
+  overview of the objects skipped during the database dump (invalid views, triggers with a missing
+  DEFINER, ...) per backup repository, by default only repositories with findings, switch "Show all"
+- Hint when the DEFINER check was not possible (`mysql.user` not readable)
+- API `GET /api/_action/muwa/backup/dump-reports` (ACL `muwa_backup_repository:read`); shows the latest run with
+  a report plus status and finish time of the latest finished run, so a later skipped run does not hide the report
 - New setting `skipInvalidObjects` ("Skip invalid database objects", on by default). Invalid views
   (error 1356 or 1449 on `SHOW COLUMNS`), which made the dump fail, are skipped. Triggers, procedures,
   functions and events whose DEFINER does not exist (not in `mysql.user`) are removed from the dump. The

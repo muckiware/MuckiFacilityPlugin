@@ -347,6 +347,7 @@ Registrierung per Attribut, eingelesen ueber `Resources/config/routes.xml`.
 |---|---|---|
 | `POST /api/_action/muwa/backup/process` | `BackupController` | Detail-Seite, Button "Start backup"; heilt zuerst haengende Laeufe, antwortet mit HTTP 409 `MUWA_BACKUP_ALREADY_QUEUED`, wenn fuer das Repository schon ein Lauf `waiting`/`running` ist, sonst reiht er einen manuellen Lauf ein |
 | `GET /api/_action/muwa/backup/runs/status` | `BackupRunController` | Repository-Liste (Spalte "Backup-Status", Polling), ACL `muwa_backup_repository:read` |
+| `GET /api/_action/muwa/backup/dump-reports` | `DumpReportController` | Modul `muwa-dump-reports`, ACL `muwa_backup_repository:read`; liefert `{reports: [...]}` ueber `BackupRun\DumpReportReader::fetchLatest()` |
 | `POST /api/_action/muwa/backup/repository/init` | `InitBackupRepositoryController` | Create-Seite |
 | `POST /api/_action/muwa/restore/process` | `RestoreSnapshotController` | Detail-Seite, Snapshot-Tab |
 | `POST /api/_action/muwa/manage/snapshots` | `ManageController::getSnapshots` | — |
@@ -481,11 +482,22 @@ nicht an der Plugin-Konfiguration, sondern am jeweiligen Repository (`db_dump_pa
 
 ## Administration
 
-Ein Modul: `src/Resources/app/administration/src/module/muwa-backup-repository`
-(Settings → Extensions, Gruppe `plugins`, Routen `index` / `create` / `detail/:id/:tab?`).
+Zwei Module (Settings → Extensions, Gruppe `plugins`):
+- `src/Resources/app/administration/src/module/muwa-backup-repository` (Routen `index` / `create` / `detail/:id/:tab?`).
+- `src/Resources/app/administration/src/module/muwa-dump-reports` (Route `index`, schreibgeschuetzt, Privileg
+  `muwa_backup_repository.viewer`), siehe "Dump-Berichte".
 Klassisches Vue-2-Style-API (`Component.register`, `Mixin.getByName('listing')`,
 `this.$t(...)`) — kein Composition API, keine `sw-`Component-Overrides.
 Snippets liegen modul-lokal in `snippet/de-DE.json` / `en-GB.json`.
+
+**Dump-Berichte.** Modul `muwa-dump-reports` listet je aktivem Repository den neuesten Dump-Report aus
+`GET /api/_action/muwa/backup/dump-reports`. `BackupRun\DumpReportReader::fetchLatest()` liefert je Repository den
+neuesten beendeten Lauf **mit** `dump_report` (`runId`, `status`, `finishedAt`, `report`) plus
+`latestStatus`/`latestFinishedAt` des neuesten beendeten Laufs ueberhaupt — ein spaeterer uebersprungener Lauf darf
+den letzten Warn-Report nicht verdecken. Ohne Report: neuester Lauf, `report` null. `helper/summarize-report.js`
+leitet `state` (`clean`/`warning`/`unknown` bei null) und Labels ab, `helper/latest-run.js` (`latestRunDiffers`)
+entscheidet ueber die zweite Zeile in der Status-Spalte; standardmaessig nur Zeilen mit `state !== 'clean'`.
+Node-Tests der Helper: `node --test tests/Administration/dump-reports.test.mjs`.
 
 **Dashboard-Widget.** `component/muwa-backup-status-dashboard-widget` zeigt pro aktivem Repository
 den neuesten `muwa_backup_repository_stats`-Eintrag (Association mit `setLimit(1)`) auf dem
