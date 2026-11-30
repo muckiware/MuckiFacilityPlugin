@@ -152,10 +152,6 @@ Component.register('muwa-backup-repository-list', {
             return ACTIVE_RUN_STATUSES.includes(run?.status);
         },
 
-        isRunFinished(run) {
-            return !ACTIVE_RUN_STATUSES.includes(run.status) && !!run.finishedAt;
-        },
-
         formatRunStep(run) {
             if (!run.step) {
                 return '';

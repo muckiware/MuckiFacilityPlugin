@@ -133,22 +133,24 @@
                                     <sw-label :variant="getRunVariant(getRun(item).status)" appearance="pill">
                                         {{ $t('muwa-backup-repository.run.status.' + getRun(item).status) }}
                                     </sw-label>
-                                    <span v-if="isRunFinished(getRun(item))" class="muwa-backup-repository-list__run-date">
-                                        {{ dateFilter(getRun(item).finishedAt, { hour: '2-digit', minute: '2-digit' }) }}
-                                    </span>
+                                    <!-- the full message is only shown in a modal, the grid cell keeps the "show more" button -->
+                                    <muwa-long-text
+                                        v-if="!isRunActive(getRun(item)) && getRun(item).error"
+                                        :text="getRun(item).error"
+                                        :title="$t('muwa-backup-repository.list.column-backup-run-status')"
+                                        :show-text="false"
+                                        :max-length="0"
+                                    >
+                                        <template v-if="getRun(item).finishedAt" #modal-before>
+                                            {{ $t('muwa-backup-repository.run.finishedAt', { date: dateFilter(getRun(item).finishedAt, { hour: '2-digit', minute: '2-digit' }) }) }}
+                                        </template>
+                                    </muwa-long-text>
                                 </div>
                                 <div
                                     v-if="isRunActive(getRun(item)) && getRun(item).step"
                                     class="muwa-backup-repository-list__run-step"
                                 >
                                     {{ formatRunStep(getRun(item)) }}
-                                </div>
-                                <div
-                                    v-else-if="!isRunActive(getRun(item)) && getRun(item).error"
-                                    class="muwa-backup-repository-list__run-step"
-                                    :title="getRun(item).error"
-                                >
-                                    {{ getRun(item).error }}
                                 </div>
                             </template>
                             <template v-else>–</template>

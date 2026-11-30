@@ -150,6 +150,7 @@
       "durationHours": "{value} Std."
     },
     "run": {
+      "finishedAt": "Beendet am {date}",
       "status": {
         "waiting": "Wartet",
         "running": "Läuft",

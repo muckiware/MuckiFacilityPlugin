@@ -29,6 +29,12 @@
             variant="large"
             @modal-close="onCloseModal"
         >
+            {% block muwa_long_text_modal_before %}
+                <div v-if="$slots['modal-before']" class="muwa-long-text__before">
+                    <slot name="modal-before"></slot>
+                </div>
+            {% endblock %}
+
             <pre class="muwa-long-text__full">{{ normalizedText }}</pre>
 
             <template #modal-footer>
