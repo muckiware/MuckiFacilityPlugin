@@ -225,6 +225,9 @@
       "noStats": "No status",
       "noCheck": "No check",
       "checkOk": "OK",
+      "checkWarning": "Warning",
+      "checkError": "Error",
+      "checkInfo": "Notice",
       "emptyTitle": "No active backup repositories",
       "emptySubline": "Create a repository under Settings → Extensions → Backup Repositories."
     },

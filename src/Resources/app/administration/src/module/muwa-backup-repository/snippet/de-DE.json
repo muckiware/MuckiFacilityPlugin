@@ -225,6 +225,9 @@
       "noStats": "Kein Status",
       "noCheck": "Kein Check",
       "checkOk": "OK",
+      "checkWarning": "Warnung",
+      "checkError": "Fehler",
+      "checkInfo": "Hinweis",
       "emptyTitle": "Keine aktiven Backup Repositories",
       "emptySubline": "Lege unter Einstellungen → Erweiterungen → Backup Repositories ein Repository an."
     },

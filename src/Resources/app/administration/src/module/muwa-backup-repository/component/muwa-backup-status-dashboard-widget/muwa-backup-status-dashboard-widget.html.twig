@@ -10,8 +10,9 @@
         <template v-if="statusItems.length" #grid>
             <sw-data-grid
                 :showSelection="false"
-                :showActions="false"
-                :showSettings="false"
+                :showActions="true"
+                :showSettings="true"
+                identifier="muwa-backup-status-dashboard-widget"
                 :dataSource="statusItems"
                 :columns="statusColumns"
                 :plain-appearance="true"
@@ -37,13 +38,21 @@
                     {{ formatDuration(item.backupDuration) }}
                 </template>
                 <template #column-checkStatus="{ item }">
-                    <sw-label
-                        :variant="checkStatusVariant(item)"
-                        appearance="pill"
-                        :title="item.checkStatus || ''"
-                    >
-                        {{ checkStatusLabel(item) }}
-                    </sw-label>
+                    <div class="muwa-backup-status-dashboard-widget__check-status">
+                        <sw-label
+                            :variant="checkStatusVariant(item)"
+                            appearance="pill"
+                        >
+                            {{ checkStatusLabel(item) }}
+                        </sw-label>
+                        <muwa-long-text
+                            v-if="hasCheckStatusDetails(item)"
+                            :text="item.checkStatus"
+                            :title="$t('muwa-backup-repository.list.CheckStatusLabel')"
+                            :show-text="false"
+                            :max-length="0"
+                        />
+                    </div>
                 </template>
             </sw-data-grid>
         </template>

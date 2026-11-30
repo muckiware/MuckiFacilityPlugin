@@ -119,4 +119,20 @@ final class S3MirrorDashboardWidgetAdministrationTest extends TestCase
             self::assertArrayHasKey($status, $de['mirror']['status']);
         }
     }
+
+    public function testBothDashboardWidgetsOfferColumnSettings(): void
+    {
+        foreach (['muwa-backup-status-dashboard-widget', 'muwa-s3-mirror-status-dashboard-widget'] as $widget) {
+            $template = $this->read(self::MODULE . 'component/' . $widget . '/' . $widget . '.html.twig');
+            $scss = $this->read(self::MODULE . 'component/' . $widget . '/' . $widget . '.scss');
+
+            // the settings (column visibility and order) are only rendered together with the actions column
+            self::assertStringContainsString(':showActions="true"', $template, $widget);
+            self::assertStringContainsString(':showSettings="true"', $template, $widget);
+            // the identifier makes sw-data-grid persist the settings per user (user_config "grid.setting.<identifier>")
+            self::assertStringContainsString('identifier="' . $widget . '"', $template, $widget);
+            // the widgets have no row actions, the empty row context menu stays hidden
+            self::assertStringContainsString('.' . $widget . ' .sw-data-grid__body .sw-data-grid__actions-menu', $scss, $widget);
+        }
+    }
 }

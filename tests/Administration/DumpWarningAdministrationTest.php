@@ -58,6 +58,31 @@ final class DumpWarningAdministrationTest extends TestCase
         self::assertStringContainsString('.is--warning', $this->read(self::LIST_SCSS));
     }
 
+    public function testWidgetShowsOnlyLabelAndFullCheckStatusInModal(): void
+    {
+        $widget = $this->read(self::WIDGET_JS);
+        $template = $this->read('component/muwa-backup-status-dashboard-widget/muwa-backup-status-dashboard-widget.html.twig');
+
+        // the raw check status text never ends up in the grid cell, only a short label per variant
+        self::assertStringNotContainsString('return item.checkStatus;', $widget);
+        self::assertStringContainsString('CHECK_STATUS_LABELS[this.checkStatusVariant(item)]', $widget);
+        self::assertStringNotContainsString(':title="item.checkStatus', $template);
+
+        // a non-healthy status text is reachable via the "show more" button (modal)
+        self::assertStringContainsString('hasCheckStatusDetails(item) {', $widget);
+        self::assertStringContainsString('v-if="hasCheckStatusDetails(item)"', $template);
+        self::assertStringContainsString(':text="item.checkStatus"', $template);
+        self::assertStringContainsString(':show-text="false"', $template);
+        self::assertStringContainsString(':max-length="0"', $template);
+
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $snippets = json_decode($this->read('snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            foreach (['checkOk', 'checkWarning', 'checkError', 'checkInfo'] as $key) {
+                self::assertArrayHasKey($key, $snippets['muwa-backup-repository']['dashboard'], $locale . ' ' . $key);
+            }
+        }
+    }
+
     private function read(string $relativePath): string
     {
         $content = file_get_contents(self::MODULE_PATH . $relativePath);
