@@ -12,6 +12,14 @@
         "completeDatabaseSingleFile": "Komplette Datenbank (eine Datei)"
       }
     },
+    "excludePatterns": {
+      "title": "Ausschlussmuster",
+      "description": "Diese Pfade und Muster werden bei allen Backup-Pfaden dieses Repositorys übersprungen (restic <code>--exclude</code>). Ein Muster pro Zeile, z.&nbsp;B. ein absoluter Pfad wie <code>/host/var/lib/docker</code> oder <code>*.tmp</code>. Der Datenbank-Dump ist davon nie betroffen.",
+      "label": "Muster (eins pro Zeile)",
+      "placeholder": "/host/var/lib/docker\n/host/var/cache\n*.tmp",
+      "errorOptionLikeTitle": "Ungültiges Ausschlussmuster",
+      "errorOptionLikeMessage": "Ein Ausschlussmuster darf nicht mit einem Bindestrich beginnen: {pattern}"
+    },
     "commands": {
       "title": "Kommandos vor und nach dem Backup",
       "description": "Optional können vor dem vollständigen Backup und nach Check, Snapshot-Synchronisierung und Statistik zusätzliche Kommandos ausgeführt werden.",

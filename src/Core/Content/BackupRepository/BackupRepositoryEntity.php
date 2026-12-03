@@ -103,6 +103,13 @@ class BackupRepositoryEntity extends Entity
     protected ?array $dismissedPathSuggestions = null;
 
     /**
+     * restic --exclude patterns for the file paths of this repository
+     *
+     * @var array<int, string>|null
+     */
+    protected ?array $excludePatterns = null;
+
+    /**
      * @var int
      */
     protected int $forgetDaily;
@@ -395,6 +402,22 @@ class BackupRepositoryEntity extends Entity
     public function setDismissedPathSuggestions(?array $dismissedPathSuggestions): void
     {
         $this->dismissedPathSuggestions = $dismissedPathSuggestions;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getExcludePatterns(): array
+    {
+        return $this->excludePatterns ?? [];
+    }
+
+    /**
+     * @param array<int, string>|null $excludePatterns
+     */
+    public function setExcludePatterns(?array $excludePatterns): void
+    {
+        $this->excludePatterns = $excludePatterns;
     }
 
     /**

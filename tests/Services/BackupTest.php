@@ -159,6 +159,78 @@ class BackupTest extends TestCase
         static::assertTrue($prepareCreateBackup->isPostBackupFailOnError());
     }
 
+    public function testPrepareCreateBackupCarriesExcludePatterns(): void
+    {
+        $backupRepositoryId = Uuid::randomHex();
+        $backupRepositoryEntity = CreateBackup::getBackupRepositoryEntity(BackupTypes::FILES->value, $backupRepositoryId);
+        $backupRepositoryEntity->setName('Host var');
+        $backupRepositoryEntity->setActive(true);
+        $backupRepositoryEntity->setExcludePatterns(['/host/var/cache', '  /host/var/tmp ', '', '/host/var/cache']);
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($backupRepositoryEntity);
+
+        $settings = $this->createBackupServiceWith($backupRepository)->prepareCreateBackup($backupRepositoryId);
+
+        static::assertSame(['/host/var/cache', '/host/var/tmp'], $settings->getExcludePatterns());
+    }
+
+    /**
+     * A pattern like *.sql must never swallow the database dump: the dump folder is backed up
+     * without exclude patterns, the configured file paths get them again afterwards.
+     */
+    public function testDatabaseDumpRunsWithoutExcludePatterns(): void
+    {
+        $seen = [];
+        $runner = $this->createMock(BackupInterface::class);
+        $runner->method('getBackupResults')->willReturn([]);
+        $factory = $this->createMock(BackupRunnerFactory::class);
+        $factory->method('createBackupRunner')->willReturnCallback(
+            static function (BackupRepositorySettings $settings) use (&$seen, $runner): BackupInterface {
+                $seen[] = $settings->getExcludePatterns();
+                return $runner;
+            }
+        );
+        $pluginSettings = $this->createMock(PluginSettings::class);
+        $pluginSettings->method('getBackupPath')->willReturn('/tmp/muwa-exclude-dump-test');
+        $pluginHelper = $this->createMock(PluginHelper::class);
+        $pluginHelper->method('deleteDirectory')->willReturn(true);
+
+        $settings = new BackupRepositorySettings();
+        $settings->setBackupType(BackupTypes::COMPLETE_DATABASE_SINGLE_FILE->value);
+        $settings->setExcludePatterns(['*.sql']);
+
+        $this->createBackupServiceWith(
+            $this->createMock(BackupRepository::class),
+            $factory,
+            $pluginSettings,
+            $pluginHelper
+        )->runDatabaseBackup($settings, false);
+
+        static::assertSame([[], []], $seen, 'dump runner and dump folder backup run without excludes');
+        static::assertSame(['*.sql'], $settings->getExcludePatterns(), 'restored for the file paths');
+    }
+
+    private function createBackupServiceWith(
+        BackupRepository $backupRepository,
+        ?BackupRunnerFactory $factory = null,
+        ?PluginSettings $pluginSettings = null,
+        ?PluginHelper $pluginHelper = null
+    ): BackupService {
+        return new BackupService(
+            $this->createMock(LoggerInterface::class),
+            $factory ?? $this->createMock(BackupRunnerFactory::class),
+            $backupRepository,
+            $this->createMock(BackupRepositoryChecks::class),
+            $pluginSettings ?? $this->createMock(PluginSettings::class),
+            $pluginHelper ?? $this->createMock(PluginHelper::class),
+            $this->createMock(ManageService::class),
+            $this->createMock(ServicesCliOutput::class),
+            $this->createMock(RepositoryStats::class),
+            $this->createMock(EventDispatcherInterface::class),
+            $this->createMock(MessageBusInterface::class)
+        );
+    }
+
     public function testPrepareCreateBackupCarriesDatabaseConnectionId(): void
     {
         $connectionId = Uuid::randomHex();

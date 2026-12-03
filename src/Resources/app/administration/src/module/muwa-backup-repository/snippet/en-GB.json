@@ -12,6 +12,14 @@
         "completeDatabaseSingleFile": "Complete database (single file)"
       }
     },
+    "excludePatterns": {
+      "title": "Exclude patterns",
+      "description": "These paths and patterns are skipped for all backup paths of this repository (restic <code>--exclude</code>). One pattern per line, e.g. an absolute path like <code>/host/var/lib/docker</code> or <code>*.tmp</code>. The database dump is never affected.",
+      "label": "Patterns (one per line)",
+      "placeholder": "/host/var/lib/docker\n/host/var/cache\n*.tmp",
+      "errorOptionLikeTitle": "Invalid exclude pattern",
+      "errorOptionLikeMessage": "An exclude pattern must not start with a dash: {pattern}"
+    },
     "commands": {
       "title": "Commands before and after backup",
       "description": "Optionally run commands before the full backup and after its check, snapshot synchronization, and statistics collection.",

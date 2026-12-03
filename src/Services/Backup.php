@@ -345,6 +345,11 @@ class Backup
 
         $createBackup->setBackupPaths(array($backupPath));
 
+        // Exclude patterns belong to the configured file paths: a pattern like *.sql must never
+        // swallow the dump. They are restored for the file paths in the finally below.
+        $excludePatterns = $createBackup->getExcludePatterns();
+        $createBackup->setExcludePatterns([]);
+
         // finally: an aborted run (failed restic backup, own connection, failOnDumpError) must not leave
         // a plain text dump with customer data on disk until the next run
         try {
@@ -355,6 +360,7 @@ class Backup
             $createBackup->setBackupType(BackupTypes::FILES->value);
             $this->startBackupRunner($createBackup, $isJsonOutput);
         } finally {
+            $createBackup->setExcludePatterns($excludePatterns);
             if(!$this->pluginHelper->deleteDirectory($dbDumpPath)) {
                 $this->logger->error(
                     'Database dump path could not be cleared after the dump, stale files may end up in the next backup: '.$dbDumpPath,
@@ -655,6 +661,7 @@ class Backup
             $createBackup->setPostBackupCommandArguments($backupRepository->getPostBackupCommandArguments());
             $createBackup->setPostBackupFailOnError($backupRepository->isPostBackupFailOnError());
             $createBackup->setDatabaseConnectionId($backupRepository->getDatabaseConnectionId());
+            $createBackup->setExcludePatterns($backupRepository->getExcludePatterns());
         }
 
         return $createBackup;

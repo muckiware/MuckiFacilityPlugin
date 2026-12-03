@@ -59,6 +59,8 @@ Component.register('muwa-backup-repository-detail', {
             V6_6_0_0: false,
             V6_7_0_0: false,
             backupRepository: { backupPaths: [] },
+            // one restic --exclude pattern per line; converted to backupRepository.excludePatterns on save
+            excludePatternsText: '',
             schedule: { enabled: false, cronExpression: '0 2 * * *', timezone: 'UTC', status: 'inactive', lastExecutionTime: null, nextExecutionTime: null, lastError: null },
             timezoneOptions: [],
             schedulePreview: [],
@@ -649,6 +651,8 @@ Component.register('muwa-backup-repository-detail', {
             this.repository.get(this.$route.params.id, Shopware.Context.api, this.criteria).then((entity) => {
 
                 this.backupRepository = entity;
+                // an empty JSON column does not arrive as an array
+                this.excludePatternsText = Array.isArray(entity.excludePatterns) ? entity.excludePatterns.join('\n') : '';
                 this.syncMirrorForm();
                 if (entity.schedule) { this.schedule = entity.schedule; }
                 this.loadSchedulePreview();
@@ -661,6 +665,16 @@ Component.register('muwa-backup-repository-detail', {
 
         castValues() {
             this.backupRepository.active = Boolean(this.backupRepository.active);
+            this.backupRepository.excludePatterns = this.parseExcludePatterns(this.excludePatternsText);
+        },
+
+        parseExcludePatterns(text) {
+            const patterns = String(text ?? '')
+                .split('\n')
+                .map((pattern) => pattern.trim())
+                .filter((pattern) => pattern !== '');
+
+            return [...new Set(patterns)];
         },
 
         hasErrors() {
@@ -669,6 +683,16 @@ Component.register('muwa-backup-repository-detail', {
                 this.createNotificationError({
                     title: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-title'),
                     message: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-message')
+                });
+                return true;
+            }
+
+            // restic would read a pattern starting with a dash as an option; the library rejects it
+            const optionLike = this.backupRepository.excludePatterns.find((pattern) => pattern.startsWith('-'));
+            if (optionLike) {
+                this.createNotificationError({
+                    title: this.$t('muwa-backup-repository.excludePatterns.errorOptionLikeTitle'),
+                    message: this.$t('muwa-backup-repository.excludePatterns.errorOptionLikeMessage', { pattern: optionLike })
                 });
                 return true;
             }
