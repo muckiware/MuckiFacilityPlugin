@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.12.1]
+### Added
+- Exclude patterns per repository: a new card "Exclude patterns" in the Configuration tab takes one
+  restic pattern per line (e.g. `/host/var/lib/docker`, `*.tmp`). They are passed as `--exclude` to
+  every backup path of the repository; blank lines and duplicates are dropped on save, a pattern
+  starting with a dash is rejected. The database dump is never affected. New column
+  `muwa_backup_repository.exclude_patterns` (`Migration1796295148`).
+
+### Changed
+- Requires `muckiware/restic` `^1.7` (exclude support).
+
 ### [0.12.0]
 
 ### Added

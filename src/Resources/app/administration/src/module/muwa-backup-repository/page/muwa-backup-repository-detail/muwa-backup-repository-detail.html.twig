@@ -571,6 +571,24 @@
                         {% endblock %}
                     </sw-card>
 
+                    <sw-card positionIdentifier="muwaBackupRepositoryExcludePatterns" v-if="backupRepository && tab === 'backupRepositoryConfig'" :title="$t('muwa-backup-repository.excludePatterns.title')">
+                        {% block muwa_backup_repository_detail_exclude_patterns %}
+                            <div
+                                v-html="$t('muwa-backup-repository.excludePatterns.description')"
+                                class="muwa-backup-repository-detail-exclude-patterns__description"
+                            ></div>
+                            <sw-textarea-field
+                                name="excludePatterns"
+                                :label="$t('muwa-backup-repository.excludePatterns.label')"
+                                :placeholder="$t('muwa-backup-repository.excludePatterns.placeholder')"
+                                :value="excludePatternsText"
+                                :model-value="excludePatternsText"
+                                @update:value="excludePatternsText = $event"
+                                @update:model-value="excludePatternsText = $event"
+                            />
+                        {% endblock %}
+                    </sw-card>
+
                     <sw-card positionIdentifier="muwaBackupRepositoryForget" v-if="backupRepository && tab === 'backupRepositoryConfig'" :title="$tc('muwa-backup-repository.detail.forget')">
                         {% block muwa_search_structure_detail_forget_description %}
                             <div

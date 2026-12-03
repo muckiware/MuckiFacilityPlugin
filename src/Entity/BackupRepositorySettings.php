@@ -486,4 +486,29 @@ class BackupRepositorySettings
     {
         $this->databaseConnectionId = $databaseConnectionId;
     }
+
+    /**
+     * @var list<string>
+     */
+    protected array $excludePatterns = [];
+
+    /**
+     * @return list<string>
+     */
+    public function getExcludePatterns(): array
+    {
+        return $this->excludePatterns;
+    }
+
+    /**
+     * Trims every pattern and drops empty and duplicate entries, so a pasted list with blank
+     * lines never reaches restic as an empty --exclude.
+     *
+     * @param array<int, string> $excludePatterns
+     */
+    public function setExcludePatterns(array $excludePatterns): void
+    {
+        $patterns = array_filter(array_map('trim', $excludePatterns), static fn (string $pattern): bool => $pattern !== '');
+        $this->excludePatterns = array_values(array_unique($patterns));
+    }
 }
