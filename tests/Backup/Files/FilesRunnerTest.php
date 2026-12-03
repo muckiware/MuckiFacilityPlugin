@@ -87,6 +87,27 @@ class FilesRunnerTest extends TestCase
         );
     }
 
+    public function testPrepareBackupClientPassesExcludePatterns(): void
+    {
+        $createBackup = new BackupRepositorySettings();
+        $createBackup->setRepositoryPath('/tmp/muwa-repository');
+        $createBackup->setRepositoryPassword('test');
+        $createBackup->setExcludePatterns(['/host/var/lib/docker', '/host/var/cache']);
+
+        $backupClient = $this->createFilesRunner($createBackup)->prepareBackupClient();
+
+        static::assertSame(['/host/var/lib/docker', '/host/var/cache'], $backupClient->getExcludes());
+    }
+
+    public function testPrepareBackupClientHasNoExcludesByDefault(): void
+    {
+        $createBackup = new BackupRepositorySettings();
+        $createBackup->setRepositoryPath('/tmp/muwa-repository');
+        $createBackup->setRepositoryPassword('test');
+
+        static::assertSame([], $this->createFilesRunner($createBackup)->prepareBackupClient()->getExcludes());
+    }
+
     /**
      * muckiware/restic stops every restic process after 3600 s by default, which aborts
      * long-running backups of large paths.

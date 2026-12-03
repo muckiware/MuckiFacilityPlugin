@@ -178,6 +178,7 @@ class FilesRunner implements BackupInterface
         $backupClient->setRepositoryPath($this->createBackup->getRepositoryPath());
         $backupClient->setJsonOutput($isJsonOutput);
         $backupClient->setHostName($this->createBackup->getHostName());
+        $backupClient->setExcludes($this->createBackup->getExcludePatterns());
 
         // Otherwise restic would unlock+prune before every path; forget --prune already does that.
         $backupClient->setSkipPrepareBackup(true);
