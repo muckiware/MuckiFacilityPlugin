@@ -19,6 +19,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Library\Backup;
+use MuckiRestic\Library\Backup\Local as LocalBackupClient;
 use MuckiRestic\Library\Manage;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Services\Content\BackupFileSnapshotsRepository;
@@ -46,7 +47,11 @@ class ManageRepositoryTest extends TestCase
         $this->settings->method('hasOwnResticBinaryPath')->willReturn(false);
     }
 
-    private function service(?Manage $manage, ?Backup $backup = null): ManageRepository
+    private function service(
+        ?Manage $manage,
+        ?Backup $backup = null,
+        ?LocalBackupClient $unlock = null
+    ): ManageRepository
     {
         return new class(
             $this->logger,
@@ -57,7 +62,8 @@ class ManageRepositoryTest extends TestCase
             $this->helper,
             $this->createMock(EventDispatcherInterface::class),
             $manage,
-            $backup
+            $backup,
+            $unlock
         ) extends ManageRepository {
             public function __construct(
                 LoggerInterface $logger,
@@ -68,7 +74,8 @@ class ManageRepositoryTest extends TestCase
                 PluginHelper $helper,
                 EventDispatcherInterface $dispatcher,
                 private readonly ?Manage $manage,
-                private readonly ?Backup $backup
+                private readonly ?Backup $backup,
+                private readonly ?LocalBackupClient $unlock
             ) {
                 parent::__construct($logger, $backupRepository, $snapshots, $checks, $settings, $helper, $dispatcher);
             }
@@ -81,6 +88,11 @@ class ManageRepositoryTest extends TestCase
             protected function createBackupClient(): Backup
             {
                 return $this->backup ?? throw new \LogicException('no backup client expected');
+            }
+
+            protected function createUnlockClient(): LocalBackupClient
+            {
+                return $this->unlock ?? throw new \LogicException('no unlock client expected');
             }
         };
     }
@@ -165,5 +177,43 @@ class ManageRepositoryTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->service(null, null)->checkRepositoryStructure('missing');
+    }
+
+    public function testUnlockRepositoryRunsUnlockWithRepositoryCredentials(): void
+    {
+        $entity = new BackupRepositoryEntity();
+        $entity->setRepositoryPath('/srv/repo');
+        $entity->setRepositoryPassword('pw');
+        $this->backupRepository->method('getBackupRepositoryById')->with('id1')->willReturn($entity);
+
+        $unlock = $this->createMock(LocalBackupClient::class);
+        $unlock->expects($this->once())->method('setRepositoryPath')->with('/srv/repo');
+        $unlock->expects($this->once())->method('setRepositoryPassword')->with('pw');
+        $unlock->expects($this->once())->method('runUnlockCommand');
+
+        $this->service(null, null, $unlock)->unlockRepository('id1');
+    }
+
+    public function testUnlockRepositoryThrowsForUnknownRepository(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn(null);
+
+        $this->expectException(\RuntimeException::class);
+        $this->service(null, null, null)->unlockRepository('missing');
+    }
+
+    public function testUnlockRepositoryRethrowsProcessFailure(): void
+    {
+        $entity = new BackupRepositoryEntity();
+        $entity->setRepositoryPath('/srv/repo');
+        $entity->setRepositoryPassword('pw');
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+
+        $unlock = $this->createMock(LocalBackupClient::class);
+        $unlock->method('runUnlockCommand')->willThrowException(new \RuntimeException('locked'));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('locked');
+        $this->service(null, null, $unlock)->unlockRepository('id1');
     }
 }

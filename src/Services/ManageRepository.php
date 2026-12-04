@@ -17,6 +17,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 use MuckiRestic\Library\Backup;
+use MuckiRestic\Library\Backup\Local as LocalBackupClient;
 use MuckiRestic\Library\Manage;
 use MuckiFacilityPlugin\Events\AfterRepositoryCleanedUpEvent;
 use MuckiFacilityPlugin\Events\AfterSnapshotDeletedEvent;
@@ -133,6 +134,33 @@ class ManageRepository
     protected function createBackupClient(): Backup
     {
         return Backup::create();
+    }
+
+    protected function createUnlockClient(): LocalBackupClient
+    {
+        return new LocalBackupClient();
+    }
+
+    /**
+     * Runs `restic unlock`: removes stale locks only, locks of running restic processes stay.
+     *
+     * @throws \RuntimeException when the repository is unknown; process failures are passed through
+     */
+    public function unlockRepository(string $backupRepositoryId): void
+    {
+        $backupRepository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
+        if ($backupRepository === null) {
+            throw new \RuntimeException('Backup repository not found: ' . $backupRepositoryId);
+        }
+
+        $unlockClient = $this->createUnlockClient();
+        if($this->pluginSettings->hasOwnResticBinaryPath()) {
+            $unlockClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
+        }
+        $unlockClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
+        $unlockClient->setRepositoryPath($backupRepository->getRepositoryPath());
+        $unlockClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
+        $unlockClient->runUnlockCommand();
     }
 
     /**

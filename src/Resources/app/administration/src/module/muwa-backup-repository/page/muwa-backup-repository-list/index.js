@@ -47,7 +47,9 @@ Component.register('muwa-backup-repository-list', {
             runStatus: {},
             runPollTimer: null,
             httpClient: null,
-            requestRunStatus: '/_action/muwa/backup/runs/status'
+            requestRunStatus: '/_action/muwa/backup/runs/status',
+            requestUnlock: '/_action/muwa/repository/unlock/',
+            unlockingRepositoryId: null
         };
     },
 
@@ -305,6 +307,28 @@ Component.register('muwa-backup-repository-list', {
         },
         updateTotal({ total }) {
             this.total = total;
+        },
+
+        onUnlock(item) {
+            if (this.unlockingRepositoryId !== null) {
+                return Promise.resolve();
+            }
+            this.unlockingRepositoryId = item.id;
+            const name = item.name ?? '';
+
+            return this.httpClient.post(this.requestUnlock + item.id, {}, { headers: this.getApiHeader() }).then(() => {
+                this.createNotificationSuccess({
+                    title: this.$t('global.default.success'),
+                    message: this.$t('muwa-backup-repository.list.unlockSuccess', { name })
+                });
+            }).catch(() => {
+                this.createNotificationError({
+                    title: this.$t('global.default.error'),
+                    message: this.$t('muwa-backup-repository.list.unlockError', { name })
+                });
+            }).finally(() => {
+                this.unlockingRepositoryId = null;
+            });
         },
 
         onDelete(id) {
