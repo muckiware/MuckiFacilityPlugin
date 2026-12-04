@@ -98,6 +98,8 @@
       "totalFileSystemSizeLabel": "Total Size on File System"
     },
     "detail": {
+      "validationErrorTitle": "Validation failed",
+      "validationErrorMessage": "The settings could not be validated, the action was not started. See the browser console for details.",
       "mappingLabel": "Mappings (language-dependent)",
       "settingsLabel": "Settings (language-dependent)",
       "generalLabel": "General",

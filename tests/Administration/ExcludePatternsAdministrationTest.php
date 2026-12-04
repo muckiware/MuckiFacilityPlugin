@@ -38,6 +38,39 @@ final class ExcludePatternsAdministrationTest extends TestCase
         self::assertStringContainsString("pattern.startsWith('-')", $script);
     }
 
+    public function testValidationToleratesAnEmptyJsonColumn(): void
+    {
+        $script = $this->read(self::MODULE . self::DETAIL . 'index.js');
+
+        // exclude_patterns = NULL arrives as null; calling find() on it made "start backup" and
+        // "restore" fail silently with a TypeError before any request was sent
+        self::assertStringNotContainsString('this.backupRepository.excludePatterns.find(', $script);
+        self::assertStringContainsString(
+            'const excludePatterns = Array.isArray(this.backupRepository.excludePatterns) ? this.backupRepository.excludePatterns : [];',
+            $script
+        );
+    }
+
+    public function testValidationLogsFailuresAndUnexpectedErrors(): void
+    {
+        $script = $this->read(self::MODULE . self::DETAIL . 'index.js');
+
+        // every failed check is logged with repository id and reason, never the whole entity
+        self::assertStringContainsString("this.logValidationFailure('internalNameMissing');", $script);
+        self::assertStringContainsString("this.logValidationFailure('excludePatternOptionLike', { pattern: optionLike });", $script);
+        self::assertStringContainsString("console.warn('[MuckiFacility] Backup repository validation failed', {", $script);
+        // an exception inside the checks is logged and stops the action visibly instead of silently
+        self::assertStringContainsString("console.error('[MuckiFacility] Backup repository validation threw an error', {", $script);
+        self::assertStringContainsString("this.\$t('muwa-backup-repository.detail.validationErrorMessage')", $script);
+
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $data = json_decode($this->read(self::MODULE . 'snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($data);
+            self::assertNotEmpty($data['muwa-backup-repository']['detail']['validationErrorTitle']);
+            self::assertNotEmpty($data['muwa-backup-repository']['detail']['validationErrorMessage']);
+        }
+    }
+
     public function testSnippets(): void
     {
         foreach (['de-DE' => 'Ausschlussmuster', 'en-GB' => 'Exclude patterns'] as $locale => $title) {

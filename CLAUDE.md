@@ -20,7 +20,7 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 
 | | |
 |---|---|
-| Composer-Paket | `muckiware/facility-plugin`, Version `v0.12.0` |
+| Composer-Paket | `muckiware/facility-plugin`, Version `v0.12.2` |
 | Plugin-Klasse | `MuckiFacilityPlugin\MuckiFacilityPlugin` |
 | Shopware im Projekt | `shopware/core` **v6.7.14.0** (Arbeitsprojekt `sw67`; das Repo liegt ggf. in mehreren Shops) |
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
@@ -163,7 +163,8 @@ die uninitialisierte Property `$backupResults` zu. Regressionstests dazu in
 mit fuehrendem `-` wirft die Library ab, die Administration verhindert das Speichern). `runDatabaseBackup()`
 leert die Muster fuer Dump und Dump-Ordner und setzt sie im `finally` zurueck — ein Muster wie `*.sql`
 darf den Dump nie verschlucken. Die Administration liefert eine leere JSON-Spalte nicht als Array:
-immer per `Array.isArray()` pruefen.
+immer per `Array.isArray()` pruefen. Bis 0.12.1 tat `hasErrors()` der Detail-Seite das nicht, "Backup
+starten" und "Wiederherstellen" scheiterten dann still; `Migration1796403127` setzt `NULL` auf `[]`.
 
 Zwei Konsequenzen fuer aehnliche Aenderungen: Runner-Properties, die erst in einer Schleife
 befuellt werden, brauchen einen Default (`= []`) — und `startBackupRunner()` / `checkBackup()`

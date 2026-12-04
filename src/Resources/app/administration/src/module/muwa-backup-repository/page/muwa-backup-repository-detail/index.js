@@ -679,7 +679,27 @@ Component.register('muwa-backup-repository-detail', {
 
         hasErrors() {
 
+            // An exception in here used to stop "start backup" / "restore" silently,
+            // so it is logged and reported, and the action does not start.
+            try {
+                return this.validateBackupRepository();
+            } catch (error) {
+                console.error('[MuckiFacility] Backup repository validation threw an error', {
+                    repositoryId: this.backupRepository?.id ?? null,
+                    error
+                });
+                this.createNotificationError({
+                    title: this.$t('muwa-backup-repository.detail.validationErrorTitle'),
+                    message: this.$t('muwa-backup-repository.detail.validationErrorMessage')
+                });
+                return true;
+            }
+        },
+
+        validateBackupRepository() {
+
             if (this.backupRepository.internalName === '') {
+                this.logValidationFailure('internalNameMissing');
                 this.createNotificationError({
                     title: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-title'),
                     message: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-message')
@@ -687,9 +707,12 @@ Component.register('muwa-backup-repository-detail', {
                 return true;
             }
 
-            // restic would read a pattern starting with a dash as an option; the library rejects it
-            const optionLike = this.backupRepository.excludePatterns.find((pattern) => pattern.startsWith('-'));
+            // restic would read a pattern starting with a dash as an option; the library rejects it.
+            // An empty JSON column arrives as null, so calling find() on it would throw.
+            const excludePatterns = Array.isArray(this.backupRepository.excludePatterns) ? this.backupRepository.excludePatterns : [];
+            const optionLike = excludePatterns.find((pattern) => pattern.startsWith('-'));
             if (optionLike) {
+                this.logValidationFailure('excludePatternOptionLike', { pattern: optionLike });
                 this.createNotificationError({
                     title: this.$t('muwa-backup-repository.excludePatterns.errorOptionLikeTitle'),
                     message: this.$t('muwa-backup-repository.excludePatterns.errorOptionLikeMessage', { pattern: optionLike })
@@ -698,6 +721,15 @@ Component.register('muwa-backup-repository-detail', {
             }
 
             return false
+        },
+
+        // Only id and reason (plus the offending value) — never the whole entity.
+        logValidationFailure(reason, details = {}) {
+            console.warn('[MuckiFacility] Backup repository validation failed', {
+                repositoryId: this.backupRepository?.id ?? null,
+                reason,
+                ...details
+            });
         },
 
         onStatsHistoryTabChange(tabItem) {

@@ -98,6 +98,8 @@
       "totalFileSystemSizeLabel": "Gesamtgröße auf Dateisystems"
     },
     "detail": {
+      "validationErrorTitle": "Prüfung fehlgeschlagen",
+      "validationErrorMessage": "Die Eingaben konnten nicht geprüft werden, die Aktion wurde nicht gestartet. Details stehen in der Browser-Konsole.",
       "mappingLabel": "Zuweisungen (sprachabhängig)",
       "settingsLabel": "Einstellungen (sprachabhängig)",
       "generalLabel": "Allgemein",
