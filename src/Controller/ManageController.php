@@ -25,6 +25,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 use MuckiFacilityPlugin\MessageQueue\Message\UpdateRepositoryStatsMessage;
+use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Services\ManageRepository as ManageService;
 
 #[Route(defaults: ['_routeScope' => ['api']])]
@@ -101,6 +102,30 @@ class ManageController extends AbstractController
         }
 
         return new JsonResponse($repositoryStats);
+    }
+
+    #[Route(
+        path: '/api/_action/muwa/repository/unlock/{backupRepositoryId}',
+        name: 'api.action.muwa.repository.unlock',
+        defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_backup_repository:update']],
+        methods: ['POST']
+    )]
+    public function unlockRepository(string $backupRepositoryId, Context $context): Response
+    {
+        if (!Uuid::isValid($backupRepositoryId)) {
+            return new JsonResponse(['success' => false], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $this->manageService->unlockRepository($backupRepositoryId);
+        } catch (\Throwable $exception) {
+            // restic output stays in the log, the response carries no process details
+            $this->logger->error($exception->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+
+            return new JsonResponse(['success' => false], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        return new JsonResponse(['success' => true]);
     }
 
     /**

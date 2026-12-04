@@ -116,6 +116,11 @@ class RouteAclTest extends TestCase
                 'getRepositoryStats',
                 ['muwa_backup_repository:read'],
             ],
+            'repository unlock' => [
+                ManageController::class,
+                'unlockRepository',
+                ['muwa_backup_repository:update'],
+            ],
             'batch file upload' => [
                 BatchFileController::class,
                 'upload',

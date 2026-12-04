@@ -87,6 +87,9 @@
       "column-backup-run-status": "Backup status",
       "textDeleteSnapshotConfirm": "Are you sure you want to delete the snapshot \"{snapshotShortId}\"?",
       "textDeleteRepositoryConfirm": "Are you sure you want to delete this repository?",
+      "unlockAction": "Unlock",
+      "unlockSuccess": "Repository \"{name}\" has been unlocked.",
+      "unlockError": "Repository \"{name}\" could not be unlocked. See the log for details.",
       "totalFileSizeLabel": "Total File Size",
       "stats": "Repository Status",
       "statsItemLabel": "Name",
@@ -98,6 +101,8 @@
       "totalFileSystemSizeLabel": "Total Size on File System"
     },
     "detail": {
+      "validationErrorTitle": "Validation failed",
+      "validationErrorMessage": "The settings could not be validated, the action was not started. See the browser console for details.",
       "mappingLabel": "Mappings (language-dependent)",
       "settingsLabel": "Settings (language-dependent)",
       "generalLabel": "General",

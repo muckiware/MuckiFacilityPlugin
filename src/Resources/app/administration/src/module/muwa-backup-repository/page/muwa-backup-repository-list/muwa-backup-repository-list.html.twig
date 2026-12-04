@@ -197,6 +197,14 @@
                         </template>
                     {% endblock %}
                     {% block muwa_backup_repository_list_grid_columns_actions %}
+                        <template #more-actions="{ item }">
+                            <sw-context-menu-item
+                                :disabled="!acl.can('muwa_backup_repository:update') || unlockingRepositoryId !== null"
+                                @click="onUnlock(item)"
+                            >
+                                {{ $t('muwa-backup-repository.list.unlockAction') }}
+                            </sw-context-menu-item>
+                        </template>
                         <template #delete-action="{ item }">
                             <sw-context-menu-item @click="onDelete(item.id)" variant="danger">
                                 {{ $tc('global.default.delete') }}
