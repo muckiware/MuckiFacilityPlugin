@@ -87,6 +87,9 @@
       "column-backup-run-status": "Backup-Status",
       "textDeleteSnapshotConfirm": "Möchtest Du den Snapshot \"{snapshotShortId}\" wirklich löschen?",
       "textDeleteRepositoryConfirm": "Sind Sie sicher, dieses Repository löschen zu wollen?",
+      "unlockAction": "Entsperren",
+      "unlockSuccess": "Repository \"{name}\" wurde entsperrt.",
+      "unlockError": "Repository \"{name}\" konnte nicht entsperrt werden. Details stehen im Log.",
       "totalFileSizeLabel": "Gesamt Dateigröße",
       "stats": "Repository Status",
       "statsItemLabel": "Name",
@@ -98,6 +101,8 @@
       "totalFileSystemSizeLabel": "Gesamtgröße auf Dateisystems"
     },
     "detail": {
+      "validationErrorTitle": "Prüfung fehlgeschlagen",
+      "validationErrorMessage": "Die Eingaben konnten nicht geprüft werden, die Aktion wurde nicht gestartet. Details stehen in der Browser-Konsole.",
       "mappingLabel": "Zuweisungen (sprachabhängig)",
       "settingsLabel": "Einstellungen (sprachabhängig)",
       "generalLabel": "Allgemein",

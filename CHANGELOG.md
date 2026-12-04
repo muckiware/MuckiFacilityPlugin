@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.12.2]
+### Fixed
+- "Start backup" and "Restore" on the repository detail page did nothing for repositories whose
+  `exclude_patterns` column is `NULL` (repositories from before 0.12.1, linked or taken over without
+  presets): the validation called `find()` on `null`, threw a TypeError and no request was sent.
+  The validation now treats a missing list as empty, and `Migration1796403127` sets
+  `exclude_patterns = []` where it is `NULL`.
+
+### Changed
+- The validation before "Start backup" / "Restore" logs to the browser console: a failed check as
+  warning with repository id and reason, an exception as error. An exception no longer stops the
+  action silently; it shows a notification and the action is not started.
+
 ### [0.12.1]
 ### Added
 - Exclude patterns per repository: a new card "Exclude patterns" in the Configuration tab takes one
