@@ -11,6 +11,7 @@
  */
 namespace MuckiFacilityPlugin;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\ActivateContext;
@@ -18,6 +19,7 @@ use Shopware\Core\Framework\Plugin\Context\DeactivateContext;
 use Shopware\Core\Framework\Plugin\Context\InstallContext;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 use Shopware\Core\Framework\Plugin\Context\UpdateContext;
+use Shopware\Core\Framework\Uuid\Uuid;
 
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Checks\BackupRepositoryChecksDefinition;
@@ -29,6 +31,7 @@ use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
+use MuckiFacilityPlugin\Migration\Migration1796731200;
 
 /**
  * Add dependencies from composer
@@ -58,7 +61,39 @@ class MuckiFacilityPlugin extends Plugin
             return;
         }
 
+        $this->removeMailNotifications();
         $this->dropPluginTables();
+    }
+
+    /**
+     * Flows and mail templates of the backup result mails (Migration1796731200). Sequences and translations
+     * go with them (FK cascade); templates before their types, the type FK is SET NULL.
+     */
+    private function removeMailNotifications(): void
+    {
+        /** @var Connection $connection */
+        $connection = $this->container->get(Connection::class);
+
+        $connection->executeStatement(
+            'DELETE FROM `flow` WHERE `id` IN (:ids)',
+            ['ids' => [
+                Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_SUCCEEDED),
+                Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_FAILED),
+            ]],
+            ['ids' => ArrayParameterType::STRING]
+        );
+        $connection->executeStatement(
+            'DELETE `mail_template` FROM `mail_template`
+             JOIN `mail_template_type` ON `mail_template_type`.`id` = `mail_template`.`mail_template_type_id`
+             WHERE `mail_template_type`.`technical_name` IN (:names)',
+            ['names' => Migration1796731200::MAIL_TEMPLATE_TYPES],
+            ['names' => ArrayParameterType::STRING]
+        );
+        $connection->executeStatement(
+            'DELETE FROM `mail_template_type` WHERE `technical_name` IN (:names)',
+            ['names' => Migration1796731200::MAIL_TEMPLATE_TYPES],
+            ['names' => ArrayParameterType::STRING]
+        );
     }
 
     private function dropPluginTables(): void

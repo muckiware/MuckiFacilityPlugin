@@ -17,6 +17,7 @@ use Symfony\Component\Process\Process;
 
 use MuckiFacilityPlugin\Core\BackupCommandTypes;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
+use MuckiFacilityPlugin\Exception\BackupCommandFailedException;
 
 class BackupCommandExecutor
 {
@@ -46,15 +47,36 @@ class BackupCommandExecutor
                 array_merge(PluginDefaults::DEFAULT_LOGGER_CONFIG, ['type' => $type, 'command' => $command])
             );
         } catch (\Throwable $exception) {
+            $message = 'Backup command failed: '.$this->describeFailure($exception);
             $this->logger->error(
-                'Backup command failed: '.$exception->getMessage(),
+                $message,
                 array_merge(PluginDefaults::DEFAULT_LOGGER_CONFIG, ['type' => $type, 'command' => $command])
             );
 
-            if($failOnError) {
-                throw $exception;
+            if(!$failOnError) {
+                return;
             }
+            // only a failed process carries the command line in its message, everything else keeps its type
+            throw $exception instanceof ProcessFailedException
+                ? new BackupCommandFailedException($message, 0, $exception)
+                : $exception;
         }
+    }
+
+    /**
+     * Exit code and error output of a failed hook, never its command line: arguments may contain tokens and
+     * the text reaches the backup result mail.
+     */
+    private function describeFailure(\Throwable $exception): string
+    {
+        if(!$exception instanceof ProcessFailedException) {
+            return $exception->getMessage();
+        }
+        $process = $exception->getProcess();
+        $errorOutput = trim($process->getErrorOutput());
+
+        return sprintf('exit code %s', (string) $process->getExitCode())
+            .($errorOutput === '' ? '' : PHP_EOL.$errorOutput);
     }
 
     private function createProcess(string $type, string $command, string $arguments): Process
