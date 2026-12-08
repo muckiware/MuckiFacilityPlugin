@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.13.0]
+### Added
+- Backup result mails: new Flow Builder triggers `mucki_facility.backup.succeeded` and
+  `mucki_facility.backup.failed` (`failed` also for runs with status `warning`), dispatched once at
+  the end of every backup run (administration, schedule, CLI). Install/update create one mail
+  template per trigger (German for `de-*` languages, English for all others) and one flow per trigger
+  that sends it to all admin users. The flows are created **inactive**, existing flows and templates
+  are never changed (`Migration1796731200`); uninstall without "keep user data" removes them.
+- The mails contain a summary of the run: the `restic check` output on success, every error logged
+  during the run (command, exit code, output) on failure. The repository password is masked, the
+  summary is limited to 20,000 characters.
+- `Services\BackupRunLogCollector`: logger of all plugin services, forwards everything to the shop
+  logger and collects the errors of the running backup.
+
 ### [0.12.2]
 ### Fixed
 - "Start backup" and "Restore" on the repository detail page did nothing for repositories whose

@@ -551,6 +551,37 @@ Builder triggers, e.g. to send a mail. Data: `backupRepositoryId`, `backupReposi
 `bucket`, `prefix`, `s3ConnectionName`, `startedAt`, `finishedAt`, `filesUploaded`, `filesDeleted`,
 `bytesUploaded`, `message`.
 
+## Backup result mails
+The plugin can send a mail after every backup run: one for a successful backup, one for a failed
+backup. A run that ends with status `warning` (the backup was stored, but the database dump is
+incomplete or failed) counts as failed.
+
+Install and update create everything that is needed, but **switched off**:
+
+| Flow (Settings > Flow Builder)       | Trigger                           | Mail template type                  |
+|:--------------------------------------|:----------------------------------|:------------------------------------|
+| `Mucki Facility: Backup succeeded`    | `mucki_facility.backup.succeeded` | `Mucki Facility: Backup succeeded` |
+| `Mucki Facility: Backup failed`       | `mucki_facility.backup.failed`    | `Mucki Facility: Backup failed`    |
+
+To switch a notification on, open the flow in the Flow Builder and set it active. The flows send the
+mail to **all admin users** (recipient "Admin"); change the recipient in the "Send email" action, e.g.
+to your own address. Texts can be edited under Settings > Email templates. The plugin never changes a
+flow or template that already exists, also not on update. Uninstalling without "keep user data"
+removes the two flows and templates.
+
+Every mail contains a summary of the run (`summary`):
+- success: the full output of `restic check`, e.g. `... check snapshots, trees and blobs ... no errors were found`
+- failure: every error logged during the run with timestamp, e.g. the failed `restic backup` command
+  with exit code, output and error output, followed by a failed `restic stats`. Without logged
+  errors it is the error message of the run.
+
+The repository password is replaced by `***`, the summary is cut after 20,000 characters.
+
+Data of both triggers (all strings): `backupRepositoryId`, `backupRepositoryName`, `status`
+(`succeeded`, `failed`, `warning`), `source` (`manual`, `schedule`, `cli`, empty if unknown),
+`startedAt`, `finishedAt` (ISO 8601, UTC), `message` (short error, empty on success), `summary`.
+Runs with status `skipped` (repository inactive, another backup running) send no mail.
+
 # Database cleanup
 This command offers a more effective option to clean up database tables as the origin Shopware function and free up more memory.
 ## Cart Cleanup
@@ -604,6 +635,16 @@ persistence error.
 | `mucki_facility.snapshot.after_delete`     | `AfterSnapshotDeletedEvent`     | After a single snapshot was removed from the repository.                                                                                                                                      | `getBackupRepositoryId(): string`<br>`getSnapshotId(): string`<br>`getOutput(): string` |
 | `mucki_facility.snapshots.after_delete`    | `AfterSnapshotsDeletedEvent`    | After a batch of snapshots was removed, for example via `bin/console muckiware:backup:snapshots <backupRepositoryId> --remove <snapshotIds>` (snapshot ids as comma separated list). A batch removal also fires `mucki_facility.snapshot.after_delete` for every single snapshot. | `getBackupRepository(): BackupRepositoryEntity`<br>`getSnapshotIds(): array<int, string>`<br>`getOutput(): string` |
 | `mucki_facility.snapshots.after_forget`    | `AfterSnapshotsForgottenEvent`  | After snapshots were removed by the keep-policy, for example via `bin/console muckiware:backup:forget <backupRepositoryId>`.                                                                   | `getBackupRepository(): BackupRepositoryEntity`<br>`getOutput(): string` |
+
+## Backup result events (Flow Builder)
+Flow Builder triggers, also dispatched over the Symfony event dispatcher (see Backup result mails).
+
+| Event name                         | Event class            | Fired when |
+|:-----------------------------------|:-----------------------|:-----------|
+| `mucki_facility.backup.succeeded`  | `BackupSucceededEvent` | A backup run finished with status `succeeded` |
+| `mucki_facility.backup.failed`     | `BackupFailedEvent`    | A backup run finished with status `failed` or `warning` |
+
+Both carry a `MuckiFacilityPlugin\Entity\BackupResult` (`getResult()`).
 
 ## Repository upload events (S3 mirror)
 Besides the DAL-free Symfony events these two are Flow Builder triggers (see S3 mirror).

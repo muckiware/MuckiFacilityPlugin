@@ -20,7 +20,7 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 
 | | |
 |---|---|
-| Composer-Paket | `muckiware/facility-plugin`, Version `v0.12.2` |
+| Composer-Paket | `muckiware/facility-plugin`, Version `v0.13.0` |
 | Plugin-Klasse | `MuckiFacilityPlugin\MuckiFacilityPlugin` |
 | Shopware im Projekt | `shopware/core` **v6.7.14.0** (Arbeitsprojekt `sw67`; das Repo liegt ggf. in mehreren Shops) |
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
@@ -65,6 +65,18 @@ selben Format und in derselben Zeitzone (des Admin-Users) wie "Letzter Backup-La
 
 Zwei Factory-Patterns tragen die ganze Fachlogik — bei neuen Backup- oder Cleanup-Typen sind
 immer drei Stellen zu aendern: Enum + Factory + Runner.
+
+### Ergebnis-Mails (Flow Builder)
+`BackupExecution::executeTracked()` startet zu Beginn den `Services\BackupRunLogCollector` und ruft im `finally`
+nach `tracker->finish()` den `Schedule\BackupResultEventDispatcher` auf: `succeeded` → `BackupSucceededEvent`,
+`failed`/`warning` → `BackupFailedEvent` (Trigger `mucki_facility.backup.succeeded|failed`), sonst nichts. Der
+Dispatcher wirft nie. `summary` = `Backup::getCheckOutput()` (Erfolg) bzw. alle waehrend des Laufs geloggten
+Eintraege ab `error` (Fehler), Passwort maskiert, max. 20 000 Zeichen. **Der Collector ist der Logger aller
+Plugin-Services** (statt `logger`/`Psr\Log\LoggerInterface` in `services.xml`, Tag `kernel.reset`) — neue Services
+ebenfalls mit ihm verdrahten, sonst fehlen ihre Fehler in der Mail. Templates + **inaktive** Flows legt
+`Migration1796731200` einmalig an (Texte in `Migration/Mail/BackupNotificationMails.php`, Mails werden ohne
+Auto-Escaping gerendert → `summary|e('html')` im HTML); Uninstall ohne `keepUserData` loescht sie
+(`removeMailNotifications()`).
 
 ### S3-Spiegelung
 `Services\RepositoryMirror::mirror($repositoryId, $triggerSource, $checkId, $force)` spiegelt das lokale

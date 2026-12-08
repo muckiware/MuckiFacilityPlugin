@@ -30,6 +30,30 @@ final class BackupRunTrackerTest extends TestCase
         );
     }
 
+    public function testFindRunReturnsSource(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $sqls = [];
+        $db->method('fetchAssociative')->willReturnCallback(function (string $sql) use (&$sqls): array {
+            $sqls[] = $sql;
+            return ['status' => 'running', 'error' => null, 'queued_at' => '2026-12-08 10:00:00.000', 'created_at' => '2026-12-08 10:00:00.000', 'source' => 'schedule'];
+        });
+
+        $state = $this->tracker($db)->findRun(self::RUN);
+
+        self::assertNotNull($state);
+        self::assertSame(BackupRunSource::SCHEDULE, $state->source);
+        self::assertStringContainsString('`source`', $sqls[0]);
+    }
+
+    public function testFindRunWithUnknownSourceReturnsNullSource(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAssociative')->willReturn(['status' => 'running', 'error' => null, 'queued_at' => '2026-12-08 10:00:00.000', 'created_at' => '2026-12-08 10:00:00.000', 'source' => 'unknown']);
+
+        self::assertNull($this->tracker($db)->findRun(self::RUN)?->source);
+    }
+
     public function testCreateInsertsWaitingRunWithQueuedStepAndPrunesOldRuns(): void
     {
         $db = $this->createMock(Connection::class);

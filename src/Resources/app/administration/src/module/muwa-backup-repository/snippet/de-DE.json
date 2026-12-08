@@ -529,7 +529,19 @@
       "repositoryUpload": "Repository-Upload (S3)",
       "databaseDump": "Datenbank-Dump",
       "succeeded": "Erfolgreich",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "backup": "Backup",
+      "incomplete": "Unvollständig"
+    }
+  },
+  "sw-flow-custom-event": {
+    "flow-list": {
+      "mucki_facility_backup_succeeded": "Mucki Facility / Backup / Erfolgreich",
+      "mucki_facility_backup_failed": "Mucki Facility / Backup / Fehlgeschlagen",
+      "mucki_facility_repository_upload_succeeded": "Mucki Facility / Repository-Upload (S3) / Erfolgreich",
+      "mucki_facility_repository_upload_failed": "Mucki Facility / Repository-Upload (S3) / Fehlgeschlagen",
+      "mucki_facility_database_dump_failed": "Mucki Facility / Datenbank-Dump / Fehlgeschlagen",
+      "mucki_facility_database_dump_incomplete": "Mucki Facility / Datenbank-Dump / Unvollständig"
     }
   }
 }
