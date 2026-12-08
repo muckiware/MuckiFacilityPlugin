@@ -6,6 +6,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 
+use MuckiFacilityPlugin\Exception\BackupCommandFailedException;
 use MuckiFacilityPlugin\Core\BackupCommandTypes;
 use MuckiFacilityPlugin\Services\BackupCommandExecutor;
 
@@ -112,8 +113,14 @@ class BackupCommandExecutorTest extends TestCase
         $script = $this->root . '/fail.sh';
         file_put_contents($script, "#!/usr/bin/env bash\nexit 7\n");
 
-        $this->expectException(ProcessFailedException::class);
-        $this->executor->execute(BackupCommandTypes::BATCH->value, $script, true);
+        try {
+            $this->executor->execute(BackupCommandTypes::BATCH->value, $script, true, '--token=hook-secret-42');
+            static::fail('The failed hook did not throw.');
+        } catch (BackupCommandFailedException $e) {
+            static::assertStringNotContainsString('hook-secret-42', $e->getMessage());
+            static::assertStringContainsString('exit code 7', $e->getMessage());
+            static::assertInstanceOf(ProcessFailedException::class, $e->getPrevious());
+        }
     }
 
     public function testFailureCanBeLoggedAndIgnored(): void
@@ -132,6 +139,32 @@ class BackupCommandExecutorTest extends TestCase
         );
 
         static::assertFileDoesNotExist($this->root . '/unexpected');
+    }
+
+    public function testFailedHookLogsNoArgumentsButExitCodeAndErrorOutput(): void
+    {
+        $script = $this->root . '/fail.sh';
+        file_put_contents($script, "#!/usr/bin/env bash\necho 'remote refused' >&2\nexit 7\n");
+        $messages = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('error')->willReturnCallback(function (string $message) use (&$messages): void {
+            $messages[] = $message;
+        });
+        $kernel = $this->createMock(KernelInterface::class);
+        $kernel->method('getProjectDir')->willReturn($this->root);
+
+        (new BackupCommandExecutor($logger, $kernel))->execute(
+            BackupCommandTypes::BATCH->value,
+            $script,
+            false,
+            '--token=hook-secret-42 user:pw-secret'
+        );
+
+        static::assertCount(1, $messages);
+        static::assertStringNotContainsString('hook-secret-42', $messages[0]);
+        static::assertStringNotContainsString('pw-secret', $messages[0]);
+        static::assertStringContainsString('7', $messages[0]);
+        static::assertStringContainsString('remote refused', $messages[0]);
     }
 
     public function testNoneDoesNothing(): void

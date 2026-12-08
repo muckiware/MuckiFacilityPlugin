@@ -24,6 +24,7 @@ use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 use MuckiFacilityPlugin\Schedule\Exception\BackupRepositoryInactiveException;
 use MuckiFacilityPlugin\Services\Backup;
 use MuckiFacilityPlugin\Services\AdminNotification;
+use MuckiFacilityPlugin\Services\BackupRunLogCollector;
 use MuckiFacilityPlugin\Services\Mirror\ErrorSanitizer;
 
 class BackupExecution
@@ -32,7 +33,9 @@ class BackupExecution
         private readonly Backup $backup,
         private readonly LockFactory $lockFactory,
         private readonly AdminNotification $adminNotification,
-        private readonly BackupRunTracker $tracker
+        private readonly BackupRunTracker $tracker,
+        private readonly ?BackupResultEventDispatcher $resultEvents = null,
+        private readonly ?BackupRunLogCollector $runLog = null
     ) {}
 
     /**
@@ -106,9 +109,13 @@ class BackupExecution
         $error = null;
         $password = null;
         $backupStarted = false;
+        $startedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $name = $repositoryId;
+        $this->runLog?->start();
 
         try {
             $settings = $this->backup->prepareCreateBackup($repositoryId);
+            $name = $settings->getName();
             $password = $this->passwordOf($settings);
             // every backup path (administration, CLI, schedule) runs through here, an inactive repository never backs up
             if (!$settings->isActive()) {
@@ -149,7 +156,55 @@ class BackupExecution
             if ($runId !== null) {
                 $this->tracker->finish($runId, $status, $error, $backupStarted ? $this->backup->getDumpReport() : null);
             }
+            $this->runLog?->stop();
+            $this->reportResult($repositoryId, $name, $status, $runId, $startedAt, $error, $password);
         }
+    }
+
+    /**
+     * Flow Builder events (result mails) after the run is finished. Never throws.
+     */
+    private function reportResult(
+        string $repositoryId,
+        string $name,
+        BackupRunStatus $status,
+        ?string $runId,
+        \DateTimeImmutable $startedAt,
+        ?string $error,
+        ?string $password
+    ): void {
+        if ($this->resultEvents === null) {
+            return;
+        }
+        try {
+            $summary = $this->buildSummary($status, $error, $password ?? '');
+        } catch (\Throwable) {
+            $summary = '';
+        }
+        $this->resultEvents->dispatch($repositoryId, $name, $status, $runId, $startedAt, $error, $summary);
+    }
+
+    /**
+     * Success: output of `restic check`. Failure/warning: every error logged during the run, else the run error;
+     * the run error (cause of the failure or dump warning) is put in front when the log does not contain it.
+     */
+    private function buildSummary(BackupRunStatus $status, ?string $error, string $password): string
+    {
+        if ($status === BackupRunStatus::SUCCEEDED) {
+            return BackupRunLogCollector::limit($this->backup->getCheckOutput() ?? '', $password);
+        }
+        if ($status !== BackupRunStatus::FAILED && $status !== BackupRunStatus::WARNING) {
+            return '';
+        }
+        $collected = $this->runLog?->getCollectedErrors($password) ?? '';
+        if ($collected === '') {
+            return BackupRunLogCollector::limit($error ?? '', $password);
+        }
+        if ($error !== null && !str_contains($collected, $error)) {
+            return BackupRunLogCollector::limit($error . "\n\n" . $collected, $password);
+        }
+
+        return $collected;
     }
 
     /**

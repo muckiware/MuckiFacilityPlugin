@@ -11,6 +11,9 @@ use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 use MuckiFacilityPlugin\Schedule\Exception\BackupRepositoryInactiveException;
 use MuckiFacilityPlugin\Services\AdminNotification;
 use MuckiFacilityPlugin\Services\Backup;
+use MuckiFacilityPlugin\Services\BackupRunLogCollector;
+use MuckiFacilityPlugin\Schedule\BackupResultEventDispatcher;
+use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
 use Symfony\Component\Lock\LockFactory;
@@ -275,6 +278,240 @@ final class BackupExecutionTest extends TestCase
             });
 
         return $service;
+    }
+
+    /**
+     * @param array<int, array<int, mixed>> $calls
+     */
+    private function resultEvents(array &$calls, ?array &$log = null): BackupResultEventDispatcher
+    {
+        $dispatcher = $this->createMock(BackupResultEventDispatcher::class);
+        $dispatcher->method('dispatch')->willReturnCallback(function (...$args) use (&$calls, &$log): void {
+            $calls[] = $args;
+            if (is_array($log)) {
+                $log[] = 'dispatch';
+            }
+        });
+
+        return $dispatcher;
+    }
+
+    /**
+     * @param array<int, array<int, mixed>> $calls
+     */
+    private function runWithResult(Backup $backup, array &$calls, ?BackupRunLogCollector $runLog = null, ?BackupRunTracker $tracker = null): void
+    {
+        $n = [];
+        (new BackupExecution(
+            $backup,
+            $this->lockFactory(),
+            $this->notifier($n),
+            $tracker ?? $this->createMock(BackupRunTracker::class),
+            $this->resultEvents($calls),
+            $runLog
+        ))->execute('repository-id', 'run-id');
+    }
+
+    public function testSuccessfulRunReportsSucceededResult(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $calls = [];
+
+        $this->runWithResult($backup, $calls);
+
+        self::assertCount(1, $calls);
+        [$repositoryId, $name, $status, $runId, $startedAt, $message] = $calls[0];
+        self::assertSame('repository-id', $repositoryId);
+        self::assertSame('Daily backup', $name);
+        self::assertSame(BackupRunStatus::SUCCEEDED, $status);
+        self::assertSame('run-id', $runId);
+        self::assertInstanceOf(\DateTimeImmutable::class, $startedAt);
+        self::assertNull($message);
+    }
+
+    public function testDumpFailureReportsWarningResult(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getDumpFailure')->willReturn('database dump failed: boom');
+        $calls = [];
+
+        $this->runWithResult($backup, $calls);
+
+        self::assertSame(BackupRunStatus::WARNING, $calls[0][2]);
+        self::assertSame('database dump failed: boom', $calls[0][5]);
+        self::assertStringStartsWith('database dump failed: boom', $calls[0][6]);
+    }
+
+    public function testRedCheckReportsFailedResult(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getCheckFailure')->willReturn('check failed: x');
+        $calls = [];
+
+        $this->runWithResult($backup, $calls);
+
+        self::assertSame(BackupRunStatus::FAILED, $calls[0][2]);
+        self::assertSame('check failed: x', $calls[0][5]);
+    }
+
+    public function testExceptionReportsFailedResultAndRethrows(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings(true, 'secret123'));
+        $backup->method('createBackup')->willThrowException(new \RuntimeException('pw secret123 bad'));
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls);
+            self::fail('The backup exception was not rethrown.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('pw secret123 bad', $e->getMessage());
+        }
+
+        self::assertSame(BackupRunStatus::FAILED, $calls[0][2]);
+        self::assertStringContainsString('bad', (string) $calls[0][5]);
+        self::assertStringNotContainsString('secret123', (string) $calls[0][5]);
+        self::assertStringNotContainsString('secret123', $calls[0][6]);
+    }
+
+    public function testInactiveRepositoryReportsSkipped(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings(false));
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls);
+        } catch (BackupRepositoryInactiveException) {
+        }
+
+        self::assertSame(BackupRunStatus::SKIPPED, $calls[0][2]);
+    }
+
+    public function testPrepareFailureUsesRepositoryIdAsName(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willThrowException(new \RuntimeException('not found'));
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls);
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame('repository-id', $calls[0][1]);
+        self::assertSame(BackupRunStatus::FAILED, $calls[0][2]);
+    }
+
+    public function testSucceededSummaryIsCheckOutput(): void
+    {
+        $output = "create exclusive lock for repository\nload indexes\ncheck all packs\nno errors were found";
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getCheckOutput')->willReturn($output);
+        $calls = [];
+
+        $this->runWithResult($backup, $calls, new BackupRunLogCollector(new NullLogger()));
+
+        self::assertSame($output, $calls[0][6]);
+    }
+
+    public function testFailedSummaryContainsAllLoggedErrors(): void
+    {
+        $runLog = new BackupRunLogCollector(new NullLogger());
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('createBackup')->willReturnCallback(function () use ($runLog): void {
+            $runLog->error("The command \"'restic' 'backup'\" failed.\nExit Code: 11");
+            $runLog->error("The command \"'restic' 'stats' '--json'\" failed.\nExit Code: 11");
+            throw new \RuntimeException('restic backup failed');
+        });
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls, $runLog);
+        } catch (\RuntimeException) {
+        }
+
+        $summary = $calls[0][6];
+        self::assertStringContainsString("'restic' 'backup'", $summary);
+        self::assertStringContainsString("'restic' 'stats'", $summary);
+        self::assertLessThan(strpos($summary, "'restic' 'stats'"), strpos($summary, "'restic' 'backup'"));
+    }
+
+    public function testFailedSummaryStartsWithRunErrorWhenLogMissesIt(): void
+    {
+        $runLog = new BackupRunLogCollector(new NullLogger());
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('createBackup')->willReturnCallback(function () use ($runLog): void {
+            $runLog->error('restic stats failed (harmless)');
+            throw new \RuntimeException('saving snapshots failed: deadlock');
+        });
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls, $runLog);
+        } catch (\RuntimeException) {
+        }
+
+        $summary = $calls[0][6];
+        self::assertStringStartsWith((string) $calls[0][5], $summary);
+        self::assertStringContainsString('saving snapshots failed: deadlock', $summary);
+        self::assertStringContainsString('restic stats failed (harmless)', $summary);
+    }
+
+    public function testFailedSummaryFallsBackToError(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willThrowException(new \RuntimeException('repository not found'));
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls, new BackupRunLogCollector(new NullLogger()));
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame($calls[0][5], $calls[0][6]);
+        self::assertStringContainsString('repository not found', $calls[0][6]);
+    }
+
+    public function testCollectorIsStoppedEvenWhenBackupThrows(): void
+    {
+        $runLog = new BackupRunLogCollector(new NullLogger());
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('createBackup')->willThrowException(new \RuntimeException('boom'));
+        $calls = [];
+
+        try {
+            $this->runWithResult($backup, $calls, $runLog);
+        } catch (\RuntimeException) {
+        }
+        $runLog->error('logged after the run');
+
+        self::assertStringNotContainsString('logged after the run', $runLog->getCollectedErrors());
+    }
+
+    public function testDispatchIsCalledAfterRunIsFinished(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $log = [];
+        $calls = [];
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->method('finish')->willReturnCallback(function () use (&$log): void {
+            $log[] = 'finish';
+        });
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker, $this->resultEvents($calls, $log)))
+            ->execute('repository-id', 'run-id');
+
+        self::assertSame(['finish', 'dispatch'], $log);
     }
 
     public function testSuccessfulRunIsStartedAndFinishedAsSucceeded(): void

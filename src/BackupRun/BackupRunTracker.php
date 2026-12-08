@@ -204,7 +204,7 @@ class BackupRunTracker
     public function findRun(string $runId): ?BackupRunState
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT `status`, `error`, `queued_at`, `created_at` FROM `muwa_backup_run` WHERE `id` = :id',
+            'SELECT `status`, `error`, `queued_at`, `created_at`, `source` FROM `muwa_backup_run` WHERE `id` = :id',
             ['id' => $this->helper->normalizeUuidToBytes($runId)]
         );
         if (!$row) {
@@ -214,7 +214,8 @@ class BackupRunTracker
         return new BackupRunState(
             BackupRunStatus::from((string) $row['status']),
             $row['error'] === null ? null : (string) $row['error'],
-            new \DateTimeImmutable((string) ($row['queued_at'] ?? $row['created_at']), new \DateTimeZone('UTC'))
+            new \DateTimeImmutable((string) ($row['queued_at'] ?? $row['created_at']), new \DateTimeZone('UTC')),
+            BackupRunSource::tryFrom((string) ($row['source'] ?? ''))
         );
     }
 

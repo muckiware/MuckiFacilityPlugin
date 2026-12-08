@@ -81,6 +81,8 @@
             <file>tests/Events/RepositoryUploadEventTest.php</file>
             <file>tests/Events/DatabaseDumpFailedEventTest.php</file>
             <file>tests/Events/DatabaseDumpIncompleteEventTest.php</file>
+            <file>tests/Events/BackupResultEventTest.php</file>
+            <file>tests/Services/BackupRunLogCollectorTest.php</file>
             <file>tests/Subscriber/RepositoryUploadBusinessEventSubscriberTest.php</file>
             <file>tests/Services/Mirror/LocalRepositoryScannerTest.php</file>
             <file>tests/Controller/S3ConnectionControllerTest.php</file>

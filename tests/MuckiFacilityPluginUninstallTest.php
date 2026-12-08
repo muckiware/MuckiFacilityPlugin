@@ -19,6 +19,9 @@ use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
+use MuckiFacilityPlugin\Migration\Migration1796731200;
+use Shopware\Core\Framework\Plugin\Context\UninstallContext;
+use Shopware\Core\Framework\Uuid\Uuid;
 
 /**
  * Uninstalling without "keep data" used to leave all four `muwa_*` tables in place, repository
@@ -79,6 +82,52 @@ class MuckiFacilityPluginUninstallTest extends TestCase
             $executedStatements[array_key_last($executedStatements)],
             'muwa_s3_connection must be dropped last — muwa_backup_repository has a foreign key on it'
         );
+    }
+
+    public function testUninstallRemovesFlowsAndMailTemplatesBeforeDroppingTables(): void
+    {
+        $statements = [];
+        $connection = $this->createMock(Connection::class);
+        $connection->method('executeStatement')
+            ->willReturnCallback(function (string $sql, array $params = []) use (&$statements): int {
+                $statements[] = [$sql, $params];
+                return 0;
+            });
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with(Connection::class)->willReturn($connection);
+        $context = $this->createMock(UninstallContext::class);
+        $context->method('keepUserData')->willReturn(false);
+
+        $plugin = new MuckiFacilityPlugin(true, __DIR__);
+        $plugin->setContainer($container);
+        $plugin->uninstall($context);
+
+        self::assertStringContainsString('DELETE FROM `flow`', $statements[0][0]);
+        self::assertSame(
+            [Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_SUCCEEDED), Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_FAILED)],
+            $statements[0][1]['ids']
+        );
+        self::assertStringContainsString('`mail_template`', $statements[1][0]);
+        self::assertStringContainsString('DELETE', $statements[1][0]);
+        self::assertSame(Migration1796731200::MAIL_TEMPLATE_TYPES, $statements[1][1]['names']);
+        self::assertStringContainsString('DELETE FROM `mail_template_type`', $statements[2][0]);
+        self::assertSame(Migration1796731200::MAIL_TEMPLATE_TYPES, $statements[2][1]['names']);
+        self::assertStringContainsString('DROP TABLE IF EXISTS', $statements[3][0]);
+        self::assertCount(13, $statements);
+    }
+
+    public function testUninstallWithKeepUserDataLeavesFlowsAndMailTemplates(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::never())->method('executeStatement');
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with(Connection::class)->willReturn($connection);
+        $context = $this->createMock(UninstallContext::class);
+        $context->method('keepUserData')->willReturn(true);
+
+        $plugin = new MuckiFacilityPlugin(true, __DIR__);
+        $plugin->setContainer($container);
+        $plugin->uninstall($context);
     }
 
     public function testDatabaseConnectionTableIsDroppedAfterBackupRepository(): void

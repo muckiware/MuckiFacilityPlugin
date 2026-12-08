@@ -801,6 +801,38 @@ class BackupTest extends TestCase
         static::assertFalse(\MuckiFacilityPlugin\Core\CheckStatus::isHealthy($savedStatus));
     }
 
+    public function testCheckOutputIsKeptForTheRun(): void
+    {
+        $result = new ResultEntity();
+        $result->setOutput("create exclusive lock for repository\nload indexes\nno errors were found");
+        $runner = $this->createMock(BackupInterface::class);
+        $runner->method('getBackupResults')->willReturn([$result]);
+        $failingRunner = $this->createMock(BackupInterface::class);
+        $failingRunner->method('checkBackupData')->willThrowException(new \RuntimeException('lock failed'));
+        $factory = $this->createMock(BackupRunnerFactory::class);
+        $factory->method('createBackupRunner')->willReturnOnConsecutiveCalls($runner, $failingRunner);
+        $service = new BackupService(
+            $this->createMock(LoggerInterface::class),
+            $factory,
+            $this->createMock(BackupRepository::class),
+            $this->createMock(BackupRepositoryChecks::class),
+            $this->createMock(PluginSettings::class),
+            $this->createMock(PluginHelper::class),
+            $this->createMock(ManageService::class),
+            $this->createMock(ServicesCliOutput::class),
+            $this->createMock(RepositoryStats::class),
+            $this->createMock(EventDispatcherInterface::class),
+            $this->createMock(MessageBusInterface::class)
+        );
+        static::assertNull($service->getCheckOutput());
+
+        $service->checkBackup($this->createMirrorSettings());
+        static::assertSame("create exclusive lock for repository\nload indexes\nno errors were found", $service->getCheckOutput());
+
+        $service->checkBackup($this->createMirrorSettings());
+        static::assertNull($service->getCheckOutput());
+    }
+
     public function testCheckFailureStatusNeverLooksHealthy(): void
     {
         $runner = $this->createMock(BackupInterface::class);

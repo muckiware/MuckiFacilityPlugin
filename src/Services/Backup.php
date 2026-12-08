@@ -73,6 +73,10 @@ class Backup
      * Sanitized error of the last failed checkBackup() call, null if it did not fail
      */
     protected ?string $checkFailure = null;
+    /**
+     * Raw output of the last successful checkBackup() call (restic check), summary of the backup result mail
+     */
+    protected ?string $checkOutput = null;
     public const CHECK_FAILED_PREFIX = 'check failed: ';
     public const CHECK_FAILED_MAX_LENGTH = 200;
 
@@ -279,6 +283,7 @@ class Backup
     {
         $this->allResults = [];
         $this->checkFailure = null;
+        $this->checkOutput = null;
         $this->dumpFailure = null;
         $this->dumpWarning = null;
         $this->dumpReport = null;
@@ -421,13 +426,17 @@ class Backup
     public function checkBackup(BackupRepositorySettings $createBackup): void
     {
         $this->checkFailure = null;
+        $this->checkOutput = null;
         $createBackup = clone $createBackup;
         $createBackup->setBackupType(BackupTypes::FILES->value);
         try {
             $backupRunner = $this->backupRunnerFactory->createBackupRunner($createBackup);
             $backupRunner->checkBackupData();
 
-            $this->addAllResult($backupRunner->getBackupResults());
+            $checkResults = $backupRunner->getBackupResults();
+            $lastCheckResult = end($checkResults);
+            $this->checkOutput = $lastCheckResult instanceof ResultEntity ? $lastCheckResult->getOutput() : null;
+            $this->addAllResult($checkResults);
             $this->setBackup($backupRunner);
 
         } catch (\Exception $e) {
@@ -460,6 +469,11 @@ class Backup
     public function getCheckFailure(): ?string
     {
         return $this->checkFailure;
+    }
+
+    public function getCheckOutput(): ?string
+    {
+        return $this->checkOutput;
     }
 
     /**

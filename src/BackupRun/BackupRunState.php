@@ -11,6 +11,7 @@
  */
 namespace MuckiFacilityPlugin\BackupRun;
 
+use MuckiFacilityPlugin\Core\BackupRunSource;
 use MuckiFacilityPlugin\Core\BackupRunStatus;
 
 final readonly class BackupRunState
@@ -18,6 +19,7 @@ final readonly class BackupRunState
     public function __construct(
         public BackupRunStatus $status,
         public ?string $error,
-        public \DateTimeImmutable $queuedAt
+        public \DateTimeImmutable $queuedAt,
+        public ?BackupRunSource $source = null
     ) {}
 }
