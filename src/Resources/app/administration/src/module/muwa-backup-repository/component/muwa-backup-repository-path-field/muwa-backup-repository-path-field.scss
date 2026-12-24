@@ -16,6 +16,14 @@
 // Inside the Backup Paths grid the field's bottom margin and the compress switch's top margin
 // push both out of line; drop them so path field, switch and row actions share one centre line.
 .sw-data-grid__cell-content {
+    // The cell content is a flex container, so the field would shrink to its intrinsic width;
+    // let it fill the whole column instead.
+    > .muwa-backup-repository-path-field {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+    }
+
     .muwa-backup-repository-path-field .mt-field,
     .muwa-backup-repository-path-field .sw-field {
         margin-bottom: 0;
