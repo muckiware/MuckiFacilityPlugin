@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.13.1]
+### Fixed
+- The setting "Global settings - Active" is now switched on by default. It had no default value, so
+  after a fresh installation every backup (schedule, administration, command line) was skipped until
+  the setting was saved once. Updating the plugin switches it on only where it was never saved; an
+  explicitly saved "off" stays off.
+
 ### [0.13.0]
 ### Added
 - Backup result mails: new Flow Builder triggers `mucki_facility.backup.succeeded` and

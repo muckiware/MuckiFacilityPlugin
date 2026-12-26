@@ -69,6 +69,7 @@
             <file>tests/Core/Content/BackupRepositorySnapshotsDefinitionTest.php</file>
             <file>tests/Services/Content/BackupFileSnapshotsRepositoryTest.php</file>
             <file>tests/Core/ConfigPathTest.php</file>
+            <file>tests/Core/ConfigDefaultsTest.php</file>
             <file>tests/Core/MysqlDumpOptionTest.php</file>
             <file>tests/Entity/DumpReportTest.php</file>
             <file>tests/Core/S3ProvidersTest.php</file>
