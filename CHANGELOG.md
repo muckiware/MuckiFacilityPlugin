@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-### [0.13.1]
+### [0.14.0]
 ### Added
 - Two Flow Builder triggers for backups that differ strongly from the previous one (#56):
   `mucki_facility.backup.runtime_discrepancy` (runtime) and `mucki_facility.backup.storage_discrepancy`
