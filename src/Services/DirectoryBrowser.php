@@ -25,22 +25,34 @@ class DirectoryBrowser
 
     public function __construct(
         protected SettingsInterface $settings,
-        protected KernelInterface $kernel
+        protected KernelInterface $kernel,
+        protected ResticReadAccess $resticReadAccess
     ) {}
 
     /**
+     * @param bool $backupSource the path is only read by restic, which may have more rights than the web server user
      * @return array{
      *     path: string,
      *     parent: ?string,
-     *     directories: list<array{name: string, path: string, readable: bool, hidden: bool, link: bool}>,
-     *     truncated: bool
+     *     directories: list<array{name: string, path: string, readable: bool, backupReadable: bool, hidden: bool, link: bool}>,
+     *     truncated: bool,
+     *     browsable: bool
      * }
      * @throws InvalidBrowsePathException
      */
-    public function listDirectories(?string $path): array
+    public function listDirectories(?string $path, bool $backupSource = false): array
     {
         $path = $this->nearestExistingDirectory($this->normalize($this->validate($path)));
         if (!is_readable($path)) {
+            if ($backupSource && $this->resticReadAccess->canRead($path)) {
+                return [
+                    'path' => $path,
+                    'parent' => $path === '/' ? null : $this->parentOf($path),
+                    'directories' => [],
+                    'truncated' => false,
+                    'browsable' => false,
+                ];
+            }
             throw new InvalidBrowsePathException('Directory is not readable');
         }
 
@@ -49,12 +61,21 @@ class DirectoryBrowser
         $truncated = count($names) > self::MAX_ENTRIES;
 
         $directories = [];
+        $askRestic = $backupSource;
         foreach (array_slice($names, 0, self::MAX_ENTRIES) as $name) {
             $entryPath = ($path === '/' ? '' : $path) . '/' . $name;
+            $readable = is_readable($entryPath);
+            $backupReadable = $readable;
+            if (!$readable && $askRestic) {
+                $backupReadable = $this->resticReadAccess->canRead($entryPath);
+                // every question starts a process; without extra rights the first answer holds for the rest
+                $askRestic = $backupReadable;
+            }
             $directories[] = [
                 'name' => $name,
                 'path' => $entryPath,
-                'readable' => is_readable($entryPath),
+                'readable' => $readable,
+                'backupReadable' => $backupReadable,
                 'hidden' => str_starts_with($name, '.'),
                 'link' => is_link($entryPath),
             ];
@@ -65,6 +86,7 @@ class DirectoryBrowser
             'parent' => $path === '/' ? null : $this->parentOf($path),
             'directories' => $directories,
             'truncated' => $truncated,
+            'browsable' => true,
         ];
     }
 
@@ -73,9 +95,10 @@ class DirectoryBrowser
      * @return array{
      *     path: string,
      *     parent: ?string,
-     *     directories: list<array{name: string, path: string, readable: bool, hidden: bool, link: bool}>,
+     *     directories: list<array{name: string, path: string, readable: bool, backupReadable: bool, hidden: bool, link: bool}>,
      *     files: list<array{name: string, path: string, readable: bool, hidden: bool, link: bool}>,
-     *     truncated: bool
+     *     truncated: bool,
+     *     browsable: bool
      * }
      */
     public function listFiles(?string $path, array $extensions): array

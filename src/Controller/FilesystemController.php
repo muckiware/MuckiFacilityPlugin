@@ -42,7 +42,10 @@ class FilesystemController extends AbstractController
     public function listDirectories(RequestDataBag $data, Context $context): JsonResponse
     {
         try {
-            return new JsonResponse($this->directoryBrowser->listDirectories($this->getString($data, 'path')));
+            return new JsonResponse($this->directoryBrowser->listDirectories(
+                $this->getString($data, 'path'),
+                $data->get('backupSource') === true
+            ));
         } catch (InvalidBrowsePathException $exception) {
             return $this->invalidPathResponse($exception);
         }

@@ -105,13 +105,13 @@
                         class="muwa-backup-repository-path-field__row"
                         :class="{
                             'is--hidden': directory.hidden,
-                            'is--disabled': !directory.readable,
+                            'is--disabled': !directory.readable && !directory.backupReadable,
                         }"
-                        :disabled="!directory.readable"
+                        :disabled="!directory.readable && !directory.backupReadable"
                         @click="openDirectory(directory)"
                     >
                         <sw-icon
-                            :name="directory.readable ? 'regular-folder' : 'regular-lock'"
+                            :name="directory.readable || directory.backupReadable ? 'regular-folder' : 'regular-lock'"
                             size="16px"
                         />
                         <span class="muwa-backup-repository-path-field__row-name">{{ directory.name }}</span>
@@ -126,7 +126,9 @@
                             v-if="!directory.readable"
                             class="muwa-backup-repository-path-field__row-hint"
                         >
-                            ({{ $t('muwa-backup-repository.pathField.noPermission') }})
+                            ({{ directory.backupReadable
+                                ? $t('muwa-backup-repository.pathField.backupReadable')
+                                : $t('muwa-backup-repository.pathField.noPermission') }})
                         </span>
                     </button>
 
@@ -157,7 +159,14 @@
                     </button>
 
                     <div
-                        v-if="!isLoading && listing.directories.length === 0 && (!listing.files || listing.files.length === 0)"
+                        v-if="!isLoading && listing.browsable === false"
+                        class="muwa-backup-repository-path-field__info"
+                    >
+                        {{ $t('muwa-backup-repository.pathField.notBrowsable') }}
+                    </div>
+
+                    <div
+                        v-else-if="!isLoading && listing.directories.length === 0 && (!listing.files || listing.files.length === 0)"
                         class="muwa-backup-repository-path-field__info"
                     >
                         {{ $t('muwa-backup-repository.pathField.empty') }}

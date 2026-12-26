@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
   (printed "Backup is done" without a backup), `backup:check`, `backup:forget`, `backup:snapshots`,
   `backup:restore`, `repository:stats` and `db:dump` now print an error and exit with code 1. Cron jobs
   of a deliberately inactive plugin therefore report a failure; remove them or switch the plugin on.
+- Folder browser of the backup paths: a folder the web server user cannot read was locked with "no read
+  permission", although restic can read it (e.g. with the capability `CAP_DAC_READ_SEARCH`). It is now marked as
+  "readable by the backup" and can be selected. restic itself is asked, all other path fields are unchanged.
 
 ### [0.13.0]
 ### Added
