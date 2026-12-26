@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 
 ### [0.13.1]
+### Added
+- Two Flow Builder triggers for backups that differ strongly from the previous one (#56):
+  `mucki_facility.backup.runtime_discrepancy` (runtime) and `mucki_facility.backup.storage_discrepancy`
+  (snapshot size). They fire when the change, up or down, is above a threshold in percent: 75 by default, set
+  for all repositories in the plugin configuration and per repository on the detail page
+  (`Migration1798272000`).
+- One mail template and one flow per trigger (#57), created on install/update. The flows are **inactive** and
+  send to all admin users; existing flows and templates are never changed (`Migration1798275600`). Uninstall
+  without "keep user data" removes them.
 ### Fixed
 - The setting "Global settings - Active" is now switched on by default. It had no default value, so
   after a fresh installation every backup (schedule, administration, command line) was skipped until

@@ -34,6 +34,50 @@ final class BackupRunSchemaTest extends TestCase
         self::assertStringContainsString('ADD COLUMN `dump_report` JSON NULL AFTER `error`', $source);
     }
 
+    public function testDiscrepancyMigrationAddsNullableColumnsOnlyOnce(): void
+    {
+        $executed = [];
+        foreach ([false, true] as $exists) {
+            $migration = new class($exists) extends \MuckiFacilityPlugin\Migration\Migration1798272000 {
+                public function __construct(private readonly bool $exists)
+                {
+                }
+
+                protected function columnExists(\Doctrine\DBAL\Connection $connection, string $table, string $column): bool
+                {
+                    return $this->exists;
+                }
+            };
+            $connection = $this->createMock(\Doctrine\DBAL\Connection::class);
+            $statements = [];
+            $connection->method('executeStatement')->willReturnCallback(function (string $sql) use (&$statements): int {
+                $statements[] = $sql;
+
+                return 0;
+            });
+            $migration->update($connection);
+            $executed[] = $statements;
+        }
+
+        self::assertSame([
+            'ALTER TABLE `muwa_backup_run` ADD COLUMN `snapshot_size` BIGINT NULL',
+            'ALTER TABLE `muwa_backup_repository` ADD COLUMN `runtime_discrepancy_threshold` INT NULL',
+            'ALTER TABLE `muwa_backup_repository` ADD COLUMN `storage_discrepancy_threshold` INT NULL',
+        ], $executed[0]);
+        self::assertSame([], $executed[1]);
+    }
+
+    public function testRepositoryThresholdsAreOptionalFields(): void
+    {
+        $fields = $this->fields(new BackupRepositoryDefinition());
+        foreach (['runtimeDiscrepancyThreshold', 'storageDiscrepancyThreshold'] as $propertyName) {
+            $field = $fields->get($propertyName);
+            self::assertNotNull($field, $propertyName);
+            self::assertNull($field->getFlag(\Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\Required::class));
+            self::assertNull($field->getFlag(WriteProtected::class));
+        }
+    }
+
     public function testWarningIsNotActive(): void
     {
         self::assertFalse(BackupRunStatus::WARNING->isActive());
@@ -46,7 +90,7 @@ final class BackupRunSchemaTest extends TestCase
 
         foreach ([
             'backupRepositoryId', 'status', 'step', 'stepCurrent', 'stepTotal',
-            'source', 'error', 'dumpReport', 'queuedAt', 'startedAt', 'finishedAt',
+            'source', 'error', 'dumpReport', 'snapshotSize', 'queuedAt', 'startedAt', 'finishedAt',
         ] as $propertyName) {
             $field = $fields->get($propertyName);
             self::assertNotNull($field, 'Missing field: ' . $propertyName);

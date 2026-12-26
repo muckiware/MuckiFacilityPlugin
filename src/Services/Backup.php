@@ -99,6 +99,8 @@ class Backup
      */
     protected ?DumpReport $dumpReport = null;
 
+    protected ?int $snapshotBytes = null;
+
     /**
      * @param LoggerInterface $logger
      * @param BackupRunnerFactory $backupRunnerFactory
@@ -193,6 +195,7 @@ class Backup
         //the backup type and paths of $createBackup are overwritten during the run
         $backupRepositoryId = $createBackup->getBackupRepositoryId();
         $startedAt = hrtime(true);
+        $startedAtTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $statsId = null;
 
         $primaryError = null;
@@ -226,6 +229,7 @@ class Backup
             try {
                 $this->runTracker?->step(BackupRunStep::SNAPSHOTS);
                 $this->manageService->saveSnapshots($backupRepositoryId);
+                $this->snapshotBytes = $this->manageService->getSavedSnapshotBytes($startedAtTime);
                 $statsId = $this->repositoryStats->collectAndSaveForBackup($backupRepositoryId);
             } finally {
                 // Queued only after `restic snapshots` and `restic stats`: their locks would otherwise
@@ -287,6 +291,15 @@ class Backup
         $this->dumpFailure = null;
         $this->dumpWarning = null;
         $this->dumpReport = null;
+        $this->snapshotBytes = null;
+    }
+
+    /**
+     * Size of the snapshots created by the last run in bytes, null = unknown.
+     */
+    public function getSnapshotBytes(): ?int
+    {
+        return $this->snapshotBytes;
     }
 
     private function logSuppressedLifecycleError(string $stage, \Throwable $error): void

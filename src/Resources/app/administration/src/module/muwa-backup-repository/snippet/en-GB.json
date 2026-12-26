@@ -12,6 +12,13 @@
         "completeDatabaseSingleFile": "Complete database (single file)"
       }
     },
+    "discrepancy": {
+      "title": "Discrepancies to the previous backup",
+      "description": "If a backup differs from the previous one by more than the threshold, up or down, an event for the Flow Builder is triggered. Leave empty to use the threshold of the plugin settings.",
+      "runtimeLabel": "Runtime: threshold (percent)",
+      "storageLabel": "Snapshot size: threshold (percent)",
+      "placeholder": "Value of the plugin settings"
+    },
     "excludePatterns": {
       "title": "Exclude patterns",
       "description": "These paths and patterns are skipped for all backup paths of this repository (restic <code>--exclude</code>). One pattern per line, e.g. an absolute path like <code>/host/var/lib/docker</code> or <code>*.tmp</code>. The database dump is never affected.",
@@ -530,6 +537,8 @@
   },
   "sw-flow": {
     "triggers": {
+      "runtimeDiscrepancy": "Runtime discrepancy",
+      "storageDiscrepancy": "Snapshot size discrepancy",
       "muckiFacility": "Mucki Facility",
       "repositoryUpload": "Repository upload (S3)",
       "databaseDump": "Database dump",
@@ -543,6 +552,8 @@
     "flow-list": {
       "mucki_facility_backup_succeeded": "Mucki Facility / Backup / Succeeded",
       "mucki_facility_backup_failed": "Mucki Facility / Backup / Failed",
+      "mucki_facility_backup_runtime_discrepancy": "Mucki Facility / Backup / Runtime discrepancy",
+      "mucki_facility_backup_storage_discrepancy": "Mucki Facility / Backup / Snapshot size discrepancy",
       "mucki_facility_repository_upload_succeeded": "Mucki Facility / Repository upload (S3) / Succeeded",
       "mucki_facility_repository_upload_failed": "Mucki Facility / Repository upload (S3) / Failed",
       "mucki_facility_database_dump_failed": "Mucki Facility / Database dump / Failed",

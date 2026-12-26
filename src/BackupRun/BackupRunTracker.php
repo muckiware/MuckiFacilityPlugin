@@ -162,7 +162,7 @@ class BackupRunTracker
         }
     }
 
-    public function finish(string $runId, BackupRunStatus $status, ?string $error = null, ?DumpReport $dumpReport = null): void
+    public function finish(string $runId, BackupRunStatus $status, ?string $error = null, ?DumpReport $dumpReport = null, ?int $snapshotSize = null): void
     {
         // the owning process knows the real result: a false abort by heal() self-corrects here
         $guard = $this->activeRunId === $runId
@@ -175,6 +175,10 @@ class BackupRunTracker
             if ($encoded !== null) {
                 $set .= ', `dump_report` = :dumpReport';
                 $params['dumpReport'] = $encoded;
+            }
+            if ($snapshotSize !== null) {
+                $set .= ', `snapshot_size` = :snapshotSize';
+                $params['snapshotSize'] = $snapshotSize;
             }
             $this->update($runId, $set, $params, $guard);
         } catch (\Throwable $e) {

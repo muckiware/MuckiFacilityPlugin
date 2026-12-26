@@ -32,6 +32,11 @@ interface SettingsInterface
      */
     public function getResticTimeout(): ?float;
     /**
+     * Change in percent above which a backup counts as discrepancy, for repositories without an own value.
+     */
+    public function getRuntimeDiscrepancyThreshold(): int;
+    public function getStorageDiscrepancyThreshold(): int;
+    /**
      * mysqldump options for the default connection (DATABASE_URL).
      *
      * @return array<int, \MuckiFacilityPlugin\Core\MysqlDumpOption>

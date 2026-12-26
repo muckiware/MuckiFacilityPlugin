@@ -12,6 +12,13 @@
         "completeDatabaseSingleFile": "Komplette Datenbank (eine Datei)"
       }
     },
+    "discrepancy": {
+      "title": "Abweichungen zum vorherigen Backup",
+      "description": "Weicht ein Backup um mehr als die Schwelle vom vorherigen ab, egal ob nach oben oder unten, wird ein Event für den Flow Builder ausgelöst. Leer lassen, um die Schwelle aus den Plugin-Einstellungen zu verwenden.",
+      "runtimeLabel": "Laufzeit: Schwelle (Prozent)",
+      "storageLabel": "Snapshot-Größe: Schwelle (Prozent)",
+      "placeholder": "Wert aus den Plugin-Einstellungen"
+    },
     "excludePatterns": {
       "title": "Ausschlussmuster",
       "description": "Diese Pfade und Muster werden bei allen Backup-Pfaden dieses Repositorys übersprungen (restic <code>--exclude</code>). Ein Muster pro Zeile, z.&nbsp;B. ein absoluter Pfad wie <code>/host/var/lib/docker</code> oder <code>*.tmp</code>. Der Datenbank-Dump ist davon nie betroffen.",
@@ -530,6 +537,8 @@
   },
   "sw-flow": {
     "triggers": {
+      "runtimeDiscrepancy": "Abweichung der Laufzeit",
+      "storageDiscrepancy": "Abweichung der Snapshot-Größe",
       "muckiFacility": "Mucki Facility",
       "repositoryUpload": "Repository-Upload (S3)",
       "databaseDump": "Datenbank-Dump",
@@ -543,6 +552,8 @@
     "flow-list": {
       "mucki_facility_backup_succeeded": "Mucki Facility / Backup / Erfolgreich",
       "mucki_facility_backup_failed": "Mucki Facility / Backup / Fehlgeschlagen",
+      "mucki_facility_backup_runtime_discrepancy": "Mucki Facility / Backup / Abweichung der Laufzeit",
+      "mucki_facility_backup_storage_discrepancy": "Mucki Facility / Backup / Abweichung der Snapshot-Größe",
       "mucki_facility_repository_upload_succeeded": "Mucki Facility / Repository-Upload (S3) / Erfolgreich",
       "mucki_facility_repository_upload_failed": "Mucki Facility / Repository-Upload (S3) / Fehlgeschlagen",
       "mucki_facility_database_dump_failed": "Mucki Facility / Datenbank-Dump / Fehlgeschlagen",

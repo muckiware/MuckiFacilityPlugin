@@ -12,6 +12,8 @@
 namespace MuckiFacilityPlugin\tests\Administration;
 
 use MuckiFacilityPlugin\Events\BackupFailedEvent;
+use MuckiFacilityPlugin\Events\BackupRuntimeDiscrepancyEvent;
+use MuckiFacilityPlugin\Events\BackupStorageDiscrepancyEvent;
 use MuckiFacilityPlugin\Events\BackupSucceededEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpFailedEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent;
@@ -32,6 +34,8 @@ final class FlowEventSnippetAdministrationTest extends TestCase
     private const EVENT_NAMES = [
         BackupSucceededEvent::EVENT_NAME,
         BackupFailedEvent::EVENT_NAME,
+        BackupRuntimeDiscrepancyEvent::EVENT_NAME,
+        BackupStorageDiscrepancyEvent::EVENT_NAME,
         RepositoryUploadSucceededEvent::EVENT_NAME,
         RepositoryUploadFailedEvent::EVENT_NAME,
         DatabaseDumpFailedEvent::EVENT_NAME,

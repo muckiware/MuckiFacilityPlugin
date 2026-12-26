@@ -19,6 +19,8 @@ enum ConfigPath: string
     case CONFIG_PATH_SKIP_INVALID_OBJECTS = 'MuckiFacilityPlugin.config.skipInvalidObjects';
     case CONFIG_PATH_DB_DUMP_TIMEOUT = 'MuckiFacilityPlugin.config.dbDumpTimeout';
     case CONFIG_PATH_RESTIC_TIMEOUT = 'MuckiFacilityPlugin.config.resticTimeout';
+    case CONFIG_PATH_RUNTIME_DISCREPANCY_THRESHOLD = 'MuckiFacilityPlugin.config.runtimeDiscrepancyThreshold';
+    case CONFIG_PATH_STORAGE_DISCREPANCY_THRESHOLD = 'MuckiFacilityPlugin.config.storageDiscrepancyThreshold';
     // followed by the ucfirst() value of a MysqlDumpOption, e.g. mysqldumpNoTablespaces
     case CONFIG_PATH_MYSQLDUMP_OPTION_PREFIX = 'MuckiFacilityPlugin.config.mysqldump';
 

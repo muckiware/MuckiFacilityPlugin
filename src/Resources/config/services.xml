@@ -546,6 +546,17 @@
             <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
             <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupResultEventDispatcher"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\BackupRunLogCollector"/>
+            <argument type="service" id="MuckiFacilityPlugin\Schedule\BackupDiscrepancyEventDispatcher"/>
+        </service>
+        <service id="MuckiFacilityPlugin\BackupRun\BackupRunComparisonReader">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Schedule\BackupDiscrepancyEventDispatcher">
+            <argument type="service" id="event_dispatcher"/>
+            <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunComparisonReader"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\BackupRunLogCollector"/>
         </service>
         <service id="MuckiFacilityPlugin\Schedule\BackupResultEventDispatcher">
             <argument type="service" id="event_dispatcher"/>

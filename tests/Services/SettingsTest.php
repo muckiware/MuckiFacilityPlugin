@@ -518,6 +518,26 @@ class SettingsTest extends TestCase
         }
     }
 
+    public function testDiscrepancyThresholdsDefaultTo75Percent(): void
+    {
+        foreach ([[null, 75], ['', 75], [0, 0], ['60', 60], [-5, 0]] as [$value, $expected]) {
+            $config = $this->createMock(SystemConfigService::class);
+            $config->method('get')->willReturnMap([
+                ['MuckiFacilityPlugin.config.runtimeDiscrepancyThreshold', null, $value],
+                ['MuckiFacilityPlugin.config.storageDiscrepancyThreshold', null, $value],
+            ]);
+            $settings = new PluginSettings(
+                $config,
+                $this->createMock(KernelInterface::class),
+                $this->createMock(PluginHelper::class),
+                $this->createMock(LoggerInterface::class)
+            );
+
+            static::assertSame($expected, $settings->getRuntimeDiscrepancyThreshold(), var_export($value, true));
+            static::assertSame($expected, $settings->getStorageDiscrepancyThreshold(), var_export($value, true));
+        }
+    }
+
     private function createSettings(?LoggerInterface $logger = null): PluginSettings
     {
         $kernel = $this->createMock(KernelInterface::class);
