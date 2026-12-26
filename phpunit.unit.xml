@@ -95,6 +95,7 @@
             <file>tests/Services/RepositoryMirrorTest.php</file>
             <file>tests/Commands/RepositoryUploadTest.php</file>
             <file>tests/Commands/DumpTest.php</file>
+            <file>tests/Commands/InactivePluginTest.php</file>
             <file>tests/Core/Database/DbIdentifierTest.php</file>
             <file>tests/Database/TableRunner/CleanupRunnerTest.php</file>
             <file>tests/Database/TableRunner/TempTableNamingTest.php</file>

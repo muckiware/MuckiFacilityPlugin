@@ -32,6 +32,8 @@ use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 )]
 class Dump extends Commands
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -82,14 +84,15 @@ class Dump extends Commands
     {
         $output->writeln('Start to create database dump');
         $inputBackupType = $this->checkInputForBackupType($input);
-        if($this->pluginSettings->isEnabled() && $inputBackupType) {
-
-            $createBackup = new BackupRepositorySettings();
-            $createBackup->setBackupType($inputBackupType);
-
-            $this->backupService->createDump($createBackup);
-            $this->printDumpOutcome($output);
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
         }
+
+        $createBackup = new BackupRepositorySettings();
+        $createBackup->setBackupType($inputBackupType);
+
+        $this->backupService->createDump($createBackup);
+        $this->printDumpOutcome($output);
 
         return 0;
     }

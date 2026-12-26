@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
   after a fresh installation every backup (schedule, administration, command line) was skipped until
   the setting was saved once. Updating the plugin switches it on only where it was never saved; an
   explicitly saved "off" stays off.
+- Commands no longer report success while the plugin is inactive: `muckiware:backup:create`
+  (printed "Backup is done" without a backup), `backup:check`, `backup:forget`, `backup:snapshots`,
+  `backup:restore`, `repository:stats` and `db:dump` now print an error and exit with code 1. Cron jobs
+  of a deliberately inactive plugin therefore report a failure; remove them or switch the plugin on.
 
 ### [0.13.0]
 ### Added

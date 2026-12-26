@@ -37,6 +37,8 @@ use MuckiFacilityPlugin\Schedule\Exception\BackupAlreadyRunningException;
 )]
 class BackupCreate extends Commands
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -91,27 +93,28 @@ class BackupCreate extends Commands
 
         $output->writeln('Start to run backup');
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
-        if($this->pluginSettings->isEnabled() && $backupRepositoryId) {
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
+        }
 
-            $runId = $this->runTracker->create($backupRepositoryId, BackupRunSource::CLI);
-            try {
-                $this->backupExecution->execute($backupRepositoryId, $runId, false);
-            } catch (BackupAlreadyRunningException $e) {
-                // BackupExecution leaves the run waiting on a busy lock; the CLI does not requeue
-                if ($runId !== null) {
-                    $this->runTracker->finish($runId, BackupRunStatus::SKIPPED, $e->getMessage());
-                }
-                $output->writeln('<error>'.$e->getMessage().'</error>');
-                return self::FAILURE;
-            } catch (\Throwable $e) {
-                $output->writeln('<error>'.$e->getMessage().'</error>');
-                return self::FAILURE;
+        $runId = $this->runTracker->create($backupRepositoryId, BackupRunSource::CLI);
+        try {
+            $this->backupExecution->execute($backupRepositoryId, $runId, false);
+        } catch (BackupAlreadyRunningException $e) {
+            // BackupExecution leaves the run waiting on a busy lock; the CLI does not requeue
+            if ($runId !== null) {
+                $this->runTracker->finish($runId, BackupRunStatus::SKIPPED, $e->getMessage());
             }
+            $output->writeln('<error>'.$e->getMessage().'</error>');
+            return self::FAILURE;
+        } catch (\Throwable $e) {
+            $output->writeln('<error>'.$e->getMessage().'</error>');
+            return self::FAILURE;
+        }
 
-            /** @var ResultEntity $result */
-            foreach ($this->backupService->getAllResults() as $result) {
-                $output->writeln($result->getOutput());
-            }
+        /** @var ResultEntity $result */
+        foreach ($this->backupService->getAllResults() as $result) {
+            $output->writeln($result->getOutput());
         }
         $output->writeln('Backup is done');
 

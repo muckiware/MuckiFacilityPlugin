@@ -32,6 +32,8 @@ use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
 )]
 class RestoreSnapshot extends Commands
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -84,16 +86,17 @@ class RestoreSnapshot extends Commands
 
         $output->writeln('Start to restore snapshot');
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
-        if($this->pluginSettings->isEnabled() && $backupRepositoryId) {
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
+        }
 
-            $restoreBackup = $this->restoreSnapshotService->prepareRestoreBackup($backupRepositoryId);
-            $restoreBackup->setSnapshotId($input->getArgument('snapshotId'));
-            $this->restoreSnapshotService->restoreSnapshot($restoreBackup, false);
+        $restoreBackup = $this->restoreSnapshotService->prepareRestoreBackup($backupRepositoryId);
+        $restoreBackup->setSnapshotId($input->getArgument('snapshotId'));
+        $this->restoreSnapshotService->restoreSnapshot($restoreBackup, false);
 
-            /** @var ResultEntity $result */
-            foreach ($this->restoreSnapshotService->getAllResults() as $result) {
-                $output->writeln($result->getOutput());
-            }
+        /** @var ResultEntity $result */
+        foreach ($this->restoreSnapshotService->getAllResults() as $result) {
+            $output->writeln($result->getOutput());
         }
 
         return 0;

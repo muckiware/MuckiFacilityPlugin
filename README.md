@@ -44,7 +44,7 @@ Plugin configuration under:<br>Settings -> Extensions -> My extensions -> MuckiF
 
 | Option                                                  | Desc                                                                                                            |
 |:--------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------|
-| Global settings - Active                                | Turn plugin on/off global, on by default. Off: no backups are run (schedule, administration, command line)      |
+| Global settings - Active                                | Turn plugin on/off global, on by default. Off: no backups are run, the commands exit with an error      |
 | Global backup settings -> Active database backup        | Turn backup database on/off global, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
 | Global backup settings -> Compress database backup file | Turn on/off compressen for db dump, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
 | Global backup settings -> Skip invalid database objects | On by default. Skips invalid views (error 1356/1449), which made the dump fail, and **removes** triggers, procedures, functions and events with a missing DEFINER from the dump (before 0.13.0 they were dumped). The skipped definitions are saved, commented out, in the companion file `<dump name>.skipped-objects.sql` (restore them manually from there), and the run ends with the status `warning`. Off: invalid views make the dump fail as before, and objects with a missing DEFINER stay in the dump. |
