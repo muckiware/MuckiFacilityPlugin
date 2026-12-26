@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.14.0]
+### Added
+- Two Flow Builder triggers for backups that differ strongly from the previous one (#56):
+  `mucki_facility.backup.runtime_discrepancy` (runtime) and `mucki_facility.backup.storage_discrepancy`
+  (snapshot size). They fire when the change, up or down, is above a threshold in percent: 75 by default, set
+  for all repositories in the plugin configuration and per repository on the detail page
+  (`Migration1798272000`).
+- One mail template and one flow per trigger (#57), created on install/update. The flows are **inactive** and
+  send to all admin users; existing flows and templates are never changed (`Migration1798275600`). Uninstall
+  without "keep user data" removes them.
+### Fixed
+- The setting "Global settings - Active" is now switched on by default. It had no default value, so
+  after a fresh installation every backup (schedule, administration, command line) was skipped until
+  the setting was saved once. Updating the plugin switches it on only where it was never saved; an
+  explicitly saved "off" stays off.
+- Commands no longer report success while the plugin is inactive: `muckiware:backup:create`
+  (printed "Backup is done" without a backup), `backup:check`, `backup:forget`, `backup:snapshots`,
+  `backup:restore`, `repository:stats` and `db:dump` now print an error and exit with code 1. Cron jobs
+  of a deliberately inactive plugin therefore report a failure; remove them or switch the plugin on.
+- Folder browser of the backup paths: a folder the web server user cannot read was locked with "no read
+  permission", although restic can read it (e.g. with the capability `CAP_DAC_READ_SEARCH`). It is now marked as
+  "readable by the backup" and can be selected. restic itself is asked, all other path fields are unchanged.
+- The page for creating a backup repository showed raw snippet keys instead of texts after the creation and
+  when the password was missing.
+### Changed
+- The page for creating a backup repository no longer shows the cards "S3 mirror" (#58), pre/post backup
+  commands (#59), "Backup paths" and "Delete of snapshots". They are set on the detail page, which opens
+  after the creation. A new repository starts without backup paths and with the same retention as before
+  (7 daily, 5 weekly, 12 monthly, 35 yearly).
+
 ### [0.13.0]
 ### Added
 - Backup result mails: new Flow Builder triggers `mucki_facility.backup.succeeded` and

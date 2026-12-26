@@ -42,6 +42,9 @@ class BackupRunEntity extends Entity
 
     /** @var array<string, mixed>|null */
     protected ?array $dumpReport = null;
+
+    /** @var int|null bytes of all snapshots of the run, null = unknown */
+    protected ?int $snapshotSize = null;
     protected ?\DateTimeInterface $queuedAt = null;
     protected ?\DateTimeInterface $startedAt = null;
     protected ?\DateTimeInterface $finishedAt = null;
@@ -72,6 +75,9 @@ class BackupRunEntity extends Entity
     public function getDumpReport(): ?array { return $this->dumpReport; }
     /** @param array<string, mixed>|null $dumpReport */
     public function setDumpReport(?array $dumpReport): void { $this->dumpReport = $dumpReport; }
+
+    public function getSnapshotSize(): ?int { return $this->snapshotSize; }
+    public function setSnapshotSize(?int $snapshotSize): void { $this->snapshotSize = $snapshotSize; }
 
     public function getQueuedAt(): ?\DateTimeInterface { return $this->queuedAt; }
     public function setQueuedAt(?\DateTimeInterface $queuedAt): void { $this->queuedAt = $queuedAt; }

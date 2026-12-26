@@ -22,30 +22,14 @@ Component.register('muwa-backup-repository-create', {
             backupRepository: {},
             isLoading: false,
             isLoadingInit: false,
-            isBatchUploadLoading: {
-                preBackupCommand: false,
-                postBackupCommand: false,
-            },
             type: [
                 { value: 'noneDatabase', label: this.$tc('muwa-backup-repository.general.types.noneDatabase') },
                 { value: 'completeDatabaseSingleFile', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSingleFile') },
                 { value: 'completeDatabaseSeparateFiles', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSeparateFiles') }
             ],
-            backupCommandTypes: [
-                { value: 'none', label: this.$tc('muwa-backup-repository.commands.types.none') },
-                { value: 'batch', label: this.$tc('muwa-backup-repository.commands.types.batch') },
-                { value: 'php', label: this.$tc('muwa-backup-repository.commands.types.php') }
-            ],
             processSuccess: false,
             httpClient: null,
-            requestInitRepository: '/_action/muwa/backup/repository/init',
-            requestMirror: '/_action/muwa/backup',
-            mirrorForm: {
-                s3ConnectionId: null,
-                bucket: '',
-                prefix: '',
-            },
-            requestBatchUpload: '/_action/muwa/filesystem/batch-file'
+            requestInitRepository: '/_action/muwa/backup/repository/init'
         };
     },
 
@@ -79,24 +63,6 @@ Component.register('muwa-backup-repository-create', {
             return this.repositoryFactory.create('muwa_backup_repository');
         },
 
-        backupPathsColumns() {
-
-            return [
-                {
-                    property: 'backupPath',
-                    label: 'muwa-backup-repository.detail.backupPathLabel',
-                    allowResize: true,
-                    width: '95%',
-                },
-                {
-                    property: 'compress',
-                    label: 'muwa-backup-repository.detail.compressPathLabel',
-                    allowResize: true,
-                    width: '5%',
-                }
-            ];
-        },
-
         isV6600() {
             return this.V6_6_0_0;
         },
@@ -124,65 +90,9 @@ Component.register('muwa-backup-repository-create', {
                 };
             });
         },
-
-        backupCommandTypeOptions() {
-            return this.backupCommandTypes.map((option) => {
-                return {
-                    id: option.value,
-                    name: option.label,
-                    value: option.value,
-                    label: option.label,
-                };
-            });
-        },
-
-        getBackupPaths() {
-            return this.backupRepository.backupPaths;
-        },
-
-        backupPathExist() {
-
-            if(this.backupRepository.backupPaths) {
-                return this.backupRepository.backupPaths.length > 0;
-            }
-            return false;
-        },
     },
 
     methods: {
-
-        onBatchFileSelected(event, commandField) {
-            const [file] = event.target.files;
-            event.target.value = '';
-
-            if (file) {
-                this.uploadBatchFile(file, commandField);
-            }
-        },
-
-        async uploadBatchFile(file, commandField) {
-            const formData = new FormData();
-            formData.append('file', file);
-            const headers = { ...this.getApiHeader() };
-            delete headers['Content-Type'];
-            this.isBatchUploadLoading[commandField] = true;
-
-            try {
-                const response = await this.httpClient.post(this.requestBatchUpload, formData, { headers });
-                this.backupRepository[commandField] = response.data.path;
-                this.createNotificationSuccess({
-                    title: this.$tc('global.default.success'),
-                    message: this.$tc('muwa-backup-repository.commands.batchUploadSuccess'),
-                });
-            } catch (exception) {
-                this.createNotificationError({
-                    title: this.$tc('global.default.error'),
-                    message: this.getErrorMessage(exception),
-                });
-            } finally {
-                this.isBatchUploadLoading[commandField] = false;
-            }
-        },
 
         createdComponent() {
 
@@ -203,14 +113,6 @@ Component.register('muwa-backup-repository-create', {
             this.backupRepository.forgetWeekly = 5;
             this.backupRepository.forgetMonthly = 12;
             this.backupRepository.forgetYearly = 35;
-            this.backupRepository.preBackupCommandType = 'none';
-            this.backupRepository.preBackupCommand = '';
-            this.backupRepository.preBackupCommandArguments = '';
-            this.backupRepository.preBackupFailOnError = true;
-            this.backupRepository.postBackupCommandType = 'none';
-            this.backupRepository.postBackupCommand = '';
-            this.backupRepository.postBackupCommandArguments = '';
-            this.backupRepository.postBackupFailOnError = true;
             this.backupRepository.backupPaths= [];
             this.backupRepository.databaseConnectionId = null;
         },
@@ -242,9 +144,7 @@ Component.register('muwa-backup-repository-create', {
                     message: this.$t('muwa-backup-repository.create.success-message')
                 });
 
-                return this.saveMirrorTarget().then(() => {
-                    this.$router.push({ name: 'muwa.backup.repository.detail', params: { id: this.backupRepository.id } });
-                });
+                this.$router.push({ name: 'muwa.backup.repository.detail', params: { id: this.backupRepository.id } });
 
             }).catch((exception) => {
 
@@ -253,33 +153,6 @@ Component.register('muwa-backup-repository-create', {
                 this.isLoadingInit = false;
                 this.createNotificationError({
                     title: this.$t('muwa-backup-repository.create.error-message'),
-                    message: this.getErrorMessage(exception)
-                });
-            });
-        },
-
-        /**
-         * Setzt das S3-Spiegelziel des gerade angelegten Repositorys. Ein Fehler wird nur
-         * angezeigt, das angelegte Repository bleibt bestehen (Ziel laesst sich auf der
-         * Detail-Seite nachtragen).
-         */
-        saveMirrorTarget() {
-
-            if (!this.mirrorForm.s3ConnectionId) {
-                return Promise.resolve();
-            }
-
-            return this.httpClient.put(
-                `${this.requestMirror}/${this.backupRepository.id}/mirror`,
-                {
-                    s3ConnectionId: this.mirrorForm.s3ConnectionId,
-                    bucket: this.mirrorForm.bucket,
-                    prefix: this.mirrorForm.prefix,
-                },
-                { headers: this.getApiHeader() }
-            ).catch((exception) => {
-                this.createNotificationError({
-                    title: this.$t('muwa-backup-repository.mirror.saveError'),
                     message: this.getErrorMessage(exception)
                 });
             });
@@ -310,53 +183,13 @@ Component.register('muwa-backup-repository-create', {
                 this.backupRepository.repositoryRepeatPassword === ''
             ) {
                 this.createNotificationError({
-                    title: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-title'),
-                    message: this.$t('muwa-backup-repository.detail.error-message-internal-name-required-message')
+                    title: this.$t('muwa-backup-repository.create.passwordRequiredTitle'),
+                    message: this.$t('muwa-backup-repository.create.passwordRequiredMessage')
                 });
                 return true;
             }
 
             return false
-        },
-
-        onAddBackupPath() {
-
-            if(this.backupRepository.backupPaths.length !== undefined && this.backupRepository.backupPaths.length >= 1) {
-                this.backupRepository.backupPaths.forEach(currentBackupPath => { currentBackupPath.position += 1; });
-            } else {
-                this.backupRepository.backupPaths = [];
-            }
-
-            this.backupRepository.backupPaths.unshift({
-                id: createId(),
-                isDefault: false,
-                backupPath: '',
-                compress: false,
-                position: 0
-            });
-        },
-
-        onDeleteBackupPath(id) {
-
-            this.backupRepository.backupPaths = this.backupRepository.backupPaths.filter((backupPath) => {
-                return backupPath.id !== id;
-            });
-        },
-
-        loadBackupsPaths() {
-
-            if(this.backupRepository && this.backupRepository.backupPaths) {
-
-                this.backupRepository.backupPaths.forEach((backupPath) => {
-                    if (!backupPath.id) {
-                        backupPath.id = createId();
-                    }
-                });
-            }
-        },
-
-        getBackupPaths() {
-            return this.backupRepository.backupPaths;
         },
 
         getApiHeader() {

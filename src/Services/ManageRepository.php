@@ -32,6 +32,11 @@ use MuckiFacilityPlugin\Services\Content\BackupRepositoryChecks;
 
 class ManageRepository
 {
+    /**
+     * @var array<mixed>|null restic snapshots of the last saveSnapshots() call
+     */
+    private ?array $savedSnapshots = null;
+
     public function __construct(
         protected LoggerInterface $logger,
         protected BackupRepository $backupRepository,
@@ -68,10 +73,46 @@ class ManageRepository
 
     public function saveSnapshots(string $backupRepositoryId): void
     {
+        $this->savedSnapshots = null;
         $fileSnapshots = json_decode($this->getSnapshots($backupRepositoryId), true);
 
         $this->backupFileSnapshotsRepository->removeOldSnapshots($backupRepositoryId);
         $this->backupFileSnapshotsRepository->createNewSnapshots($backupRepositoryId, $fileSnapshots);
+        $this->savedSnapshots = is_array($fileSnapshots) ? $fileSnapshots : null;
+    }
+
+    /**
+     * Size of all snapshots created since $since, from the last saveSnapshots() call. Null = unknown.
+     */
+    public function getSavedSnapshotBytes(\DateTimeInterface $since): ?int
+    {
+        return self::sumSnapshotBytes($this->savedSnapshots, $since);
+    }
+
+    /**
+     * One backup run creates several snapshots (database, one per path). Null when there is none or when restic did
+     * not store the size of one of them (before restic 0.17): a partial sum would look like missing data.
+     *
+     * @param array<mixed>|null $snapshots
+     */
+    public static function sumSnapshotBytes(?array $snapshots, \DateTimeInterface $since): ?int
+    {
+        $sum = null;
+        foreach ($snapshots ?? [] as $snapshot) {
+            $time = is_array($snapshot) ? ($snapshot['time'] ?? null) : null;
+            // restic writes nanoseconds, PHP parses microseconds at most
+            $time = is_string($time) ? strtotime((string) preg_replace('/\.\d+/', '', $time)) : false;
+            if ($time === false || $time < $since->getTimestamp()) {
+                continue;
+            }
+            $bytes = $snapshot['summary']['total_bytes_processed'] ?? null;
+            if (!is_numeric($bytes)) {
+                return null;
+            }
+            $sum = ($sum ?? 0) + (int) $bytes;
+        }
+
+        return $sum;
     }
 
     /**

@@ -44,7 +44,7 @@ Plugin configuration under:<br>Settings -> Extensions -> My extensions -> MuckiF
 
 | Option                                                  | Desc                                                                                                            |
 |:--------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------|
-| Global settings - Active                                | Turn plugin on/off global                                                                                       |
+| Global settings - Active                                | Turn plugin on/off global, on by default. Off: no backups are run, the commands exit with an error      |
 | Global backup settings -> Active database backup        | Turn backup database on/off global, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
 | Global backup settings -> Compress database backup file | Turn on/off compressen for db dump, for cli command ```bin/console muckiware:db:dump <Type of backup>```        |
 | Global backup settings -> Skip invalid database objects | On by default. Skips invalid views (error 1356/1449), which made the dump fail, and **removes** triggers, procedures, functions and events with a missing DEFINER from the dump (before 0.13.0 they were dumped). The skipped definitions are saved, commented out, in the companion file `<dump name>.skipped-objects.sql` (restore them manually from there), and the run ends with the status `warning`. Off: invalid views make the dump fail as before, and objects with a missing DEFINER stay in the dump. |
@@ -66,6 +66,14 @@ First you will need a repository configuration for the backup. The repository co
 | Hostname            | Client hostname for the backup snapshots, default hostname is _muwa-facility-client_                                                                                                                                                                                                     |
 | Repository Password | The backup repository will be encryped by a password. Remembering this password is very important! If you lose it, you won’t be able to get access to the data stored in the repository outside of the shop functionality. **Note that this password cannot be changed after creation!** |
 | Restore Path        | Enter here the absolute path for the target of the restored data.                                                                                                                                                                                                                        |
+
+### Initial Backup
+Click on the __Create new Repository__-button, for to create a new backup repository. This action creates then a configuration item in the shop database. And it creates the backup repository folder which is defined in the __Repository Path__ field.
+
+like this:<br>
+![backup-rep-folder.png](img%2Fbackup-rep-folder.png)
+
+Afterwards the detail page of the new repository opens. The following settings are only available there.
 
 ### Backup Paths
 Use the __Add backup path__-button for to define the files and folders which should be backup. You can choose a complete folder, or a single file.<br>
@@ -117,12 +125,6 @@ bin/console muckiware:backup:snapshots <backupRepositoryId> --remove <snapshotId
 The snapshot ids are passed as comma separated list to the `--remove` option, for example
 `--remove 8888ec40,79766175`.
 This setup defines the daily, weekly, month or yearly values for this remove process. More details about the keep-parameters you can find in the restic documentation https://restic.readthedocs.io/en/latest/060_forget.html#removing-snapshots-according-to-a-policy
-
-### Initial Backup
-Finally, click on the __Create new Repository__-button, for to create a new backup repository. This action creates then a configuration item in the shop database. And it creates the backup repository folder which is defined in the __Repository Path__ field.
-
-like this:<br>
-![backup-rep-folder.png](img%2Fbackup-rep-folder.png)
 
 ## Take over an existing repository
 An existing local restic repository (for example one that was filled by a shell script and a cronjob)
@@ -582,6 +584,36 @@ Data of both triggers (all strings): `backupRepositoryId`, `backupRepositoryName
 `startedAt`, `finishedAt` (ISO 8601, UTC), `message` (short error, empty on success), `summary`.
 Runs with status `skipped` (repository inactive, another backup running) send no mail.
 
+## Discrepancies between backups
+After every stored backup (status `succeeded` or `warning`) the plugin compares it with the stored backup before it:
+- **runtime** of the run
+- **snapshot size**: the data of all snapshots created by the run (database and every backup path)
+
+If the change is **above** the threshold, up or down, an event is dispatched, one per value. Failed, skipped and
+aborted runs are never compared and are no baseline. The size is compared from the second backup after the update on;
+it needs restic 0.17 or newer, which stores the size in the snapshot.
+
+| Setting | Where | Default |
+|:--------|:------|:--------|
+| Threshold for all repositories | Plugin configuration, "Discrepancies between backups" | 75 % each |
+| Threshold of one repository | Repository detail page, "Discrepancies to the previous backup" | empty = value of the plugin configuration |
+
+A value can drop by 100 % at most, so a threshold of 100 or more only reports growth. The runtime of very short backups
+varies a lot (5 to 14 seconds is +180 %), use a higher threshold there.
+
+Install and update create one mail template and one **switched off** flow per event; everything said about the flows
+of the backup result mails applies here too:
+
+| Flow (Settings > Flow Builder)                     | Trigger                                     | Mail template type                                 |
+|:---------------------------------------------------|:--------------------------------------------|:---------------------------------------------------|
+| `Mucki Facility: Backup runtime discrepancy`       | `mucki_facility.backup.runtime_discrepancy` | `Mucki Facility: Backup runtime discrepancy`       |
+| `Mucki Facility: Backup snapshot size discrepancy` | `mucki_facility.backup.storage_discrepancy` | `Mucki Facility: Backup snapshot size discrepancy` |
+
+Data of both triggers (all strings): `backupRepositoryId`, `backupRepositoryName`, `status`, `source`, `startedAt`,
+`finishedAt`, `previousStartedAt` (ISO 8601, UTC), `discrepancyPercent` (signed, e.g. `+80.5`), `threshold`,
+`previousValue`, `currentValue` (milliseconds or bytes), `previousValueFormatted`, `currentValueFormatted`
+(e.g. `00:01:40` or `322.49kB`).
+
 # Database cleanup
 This command offers a more effective option to clean up database tables as the origin Shopware function and free up more memory.
 ## Cart Cleanup
@@ -645,6 +677,16 @@ Flow Builder triggers, also dispatched over the Symfony event dispatcher (see Ba
 | `mucki_facility.backup.failed`     | `BackupFailedEvent`    | A backup run finished with status `failed` or `warning` |
 
 Both carry a `MuckiFacilityPlugin\Entity\BackupResult` (`getResult()`).
+
+## Backup discrepancy events (Flow Builder)
+Flow Builder triggers, also dispatched over the Symfony event dispatcher (see Discrepancies between backups).
+
+| Event name                                  | Event class                     | Fired when |
+|:--------------------------------------------|:--------------------------------|:-----------|
+| `mucki_facility.backup.runtime_discrepancy` | `BackupRuntimeDiscrepancyEvent` | The runtime differs from the previous backup by more than the threshold |
+| `mucki_facility.backup.storage_discrepancy` | `BackupStorageDiscrepancyEvent` | The snapshot size differs from the previous backup by more than the threshold |
+
+Both carry a `MuckiFacilityPlugin\Entity\BackupDiscrepancy` (`getDiscrepancy()`).
 
 ## Repository upload events (S3 mirror)
 Besides the DAL-free Symfony events these two are Flow Builder triggers (see S3 mirror).

@@ -32,6 +32,8 @@ use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
 )]
 class BackupCheck extends Commands
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -84,15 +86,16 @@ class BackupCheck extends Commands
 
         $output->writeln('Start to check backup');
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
-        if($this->pluginSettings->isEnabled() && $backupRepositoryId) {
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
+        }
 
-            $createBackup = $this->backupService->prepareCheckBackup($backupRepositoryId);
-            $this->backupService->checkBackup($createBackup);
+        $createBackup = $this->backupService->prepareCheckBackup($backupRepositoryId);
+        $this->backupService->checkBackup($createBackup);
 
-            /** @var ResultEntity $result */
-            foreach ($this->backupService->getAllResults() as $result) {
-                $output->writeln($result->getOutput());
-            }
+        /** @var ResultEntity $result */
+        foreach ($this->backupService->getAllResults() as $result) {
+            $output->writeln($result->getOutput());
         }
 
         return 0;

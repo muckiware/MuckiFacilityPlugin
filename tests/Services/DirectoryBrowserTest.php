@@ -19,6 +19,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
 use MuckiFacilityPlugin\Core\DumpPathRejection;
 use MuckiFacilityPlugin\Exception\InvalidBrowsePathException;
 use MuckiFacilityPlugin\Services\DirectoryBrowser;
+use MuckiFacilityPlugin\Services\ResticReadAccess;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 
 class DirectoryBrowserTest extends TestCase
@@ -26,6 +27,8 @@ class DirectoryBrowserTest extends TestCase
     private string $root;
     /** @var SettingsInterface&MockObject */
     private SettingsInterface $settings;
+    /** @var ResticReadAccess&MockObject */
+    private ResticReadAccess $resticReadAccess;
     private DirectoryBrowser $browser;
 
     protected function setUp(): void
@@ -39,7 +42,8 @@ class DirectoryBrowserTest extends TestCase
         $this->settings = $this->createMock(SettingsInterface::class);
         $this->settings->method('resolveDumpPathValue')->willReturnArgument(0);
 
-        $this->browser = new DirectoryBrowser($this->settings, $kernel);
+        $this->resticReadAccess = $this->createMock(ResticReadAccess::class);
+        $this->browser = new DirectoryBrowser($this->settings, $kernel, $this->resticReadAccess);
     }
 
     protected function tearDown(): void
@@ -276,6 +280,78 @@ class DirectoryBrowserTest extends TestCase
             ['rejection' => null, 'writable' => true, 'resolvedPath' => null],
             $this->browser->checkDumpPath('', null, null)
         );
+    }
+
+    public function testBackupSourceMarksDirectoriesOnlyResticCanRead(): void
+    {
+        $this->lockedDirectory();
+        $this->resticReadAccess->expects(static::once())->method('canRead')
+            ->with($this->root . '/locked')->willReturn(true);
+
+        $byName = $this->indexByName($this->browser->listDirectories($this->root, true));
+
+        static::assertFalse($byName['locked']['readable']);
+        static::assertTrue($byName['locked']['backupReadable']);
+        static::assertTrue($byName['A']['backupReadable']);
+    }
+
+    public function testBackupSourceKeepsDirectoriesResticCannotReadLocked(): void
+    {
+        $this->lockedDirectory();
+        $this->resticReadAccess->method('canRead')->willReturn(false);
+
+        $byName = $this->indexByName($this->browser->listDirectories($this->root, true));
+
+        static::assertFalse($byName['locked']['backupReadable']);
+    }
+
+    public function testBackupSourceStopsAskingResticAfterTheFirstDenial(): void
+    {
+        $this->lockedDirectory();
+        $this->lockedDirectory('locked2');
+        $this->resticReadAccess->expects(static::once())->method('canRead')->willReturn(false);
+
+        $this->browser->listDirectories($this->root, true);
+    }
+
+    public function testOtherPathsNeverAskRestic(): void
+    {
+        $this->lockedDirectory();
+        $this->resticReadAccess->expects(static::never())->method('canRead');
+
+        $byName = $this->indexByName($this->browser->listDirectories($this->root));
+
+        static::assertFalse($byName['locked']['backupReadable']);
+    }
+
+    public function testBackupSourceOpensAStartDirectoryOnlyResticCanRead(): void
+    {
+        $this->lockedDirectory();
+        $this->resticReadAccess->method('canRead')->willReturn(true);
+
+        $result = $this->browser->listDirectories($this->root . '/locked', true);
+
+        static::assertSame($this->root . '/locked', $result['path']);
+        static::assertSame($this->root, $result['parent']);
+        static::assertSame([], $result['directories']);
+        static::assertFalse($result['browsable']);
+        static::assertTrue($this->browser->listDirectories($this->root, true)['browsable']);
+    }
+
+    public function testBackupSourceThrowsForAStartDirectoryResticCannotRead(): void
+    {
+        $this->lockedDirectory();
+        $this->resticReadAccess->method('canRead')->willReturn(false);
+
+        $this->expectException(InvalidBrowsePathException::class);
+        $this->browser->listDirectories($this->root . '/locked', true);
+    }
+
+    private function lockedDirectory(string $name = 'locked'): void
+    {
+        $this->skipIfRoot();
+        mkdir($this->root . '/' . $name);
+        chmod($this->root . '/' . $name, 0000);
     }
 
     private function skipIfRoot(): void

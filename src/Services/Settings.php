@@ -94,7 +94,7 @@ class Settings implements SettingsInterface
      */
     public function getDbDumpTimeout(): int
     {
-        return $this->getMinutesSetting(ConfigPath::CONFIG_PATH_DB_DUMP_TIMEOUT, PluginDefaults::DB_DUMP_TIMEOUT_MINUTES) * 60;
+        return $this->getIntSetting(ConfigPath::CONFIG_PATH_DB_DUMP_TIMEOUT, PluginDefaults::DB_DUMP_TIMEOUT_MINUTES) * 60;
     }
 
     /**
@@ -104,22 +104,32 @@ class Settings implements SettingsInterface
      */
     public function getResticTimeout(): ?float
     {
-        $minutes = $this->getMinutesSetting(ConfigPath::CONFIG_PATH_RESTIC_TIMEOUT, PluginDefaults::RESTIC_TIMEOUT_MINUTES);
+        $minutes = $this->getIntSetting(ConfigPath::CONFIG_PATH_RESTIC_TIMEOUT, PluginDefaults::RESTIC_TIMEOUT_MINUTES);
 
         return $minutes === 0 ? null : (float) ($minutes * 60);
     }
 
-    /**
-     * Minutes of an int setting, never saved = $default, negative values count as 0.
-     */
-    private function getMinutesSetting(ConfigPath $configPath, int $default): int
+    public function getRuntimeDiscrepancyThreshold(): int
     {
-        $minutes = $this->config->get($configPath->value);
-        if($minutes === null || $minutes === '') {
-            $minutes = $default;
+        return $this->getIntSetting(ConfigPath::CONFIG_PATH_RUNTIME_DISCREPANCY_THRESHOLD, PluginDefaults::DISCREPANCY_THRESHOLD_PERCENT);
+    }
+
+    public function getStorageDiscrepancyThreshold(): int
+    {
+        return $this->getIntSetting(ConfigPath::CONFIG_PATH_STORAGE_DISCREPANCY_THRESHOLD, PluginDefaults::DISCREPANCY_THRESHOLD_PERCENT);
+    }
+
+    /**
+     * Value of an int setting, never saved = $default, negative values count as 0.
+     */
+    private function getIntSetting(ConfigPath $configPath, int $default): int
+    {
+        $value = $this->config->get($configPath->value);
+        if($value === null || $value === '') {
+            $value = $default;
         }
 
-        return max(0, (int) $minutes);
+        return max(0, (int) $value);
     }
 
     /**

@@ -112,20 +112,20 @@ final class RepositoryMirrorAdministrationTest extends TestCase
         }
     }
 
-    public function testCreatePageSetsMirrorAfterInitWithoutUndoingRepository(): void
+    public function testMirrorTargetIsOnlySetOnTheDetailPage(): void
     {
         $script = $this->read('page/muwa-backup-repository-create/index.js');
         $template = $this->read('page/muwa-backup-repository-create/muwa-backup-repository-create.html.twig');
 
-        self::assertStringContainsString('<muwa-s3-connection-select', $template);
-        self::assertStringContainsString('v-model:value="mirrorForm.s3ConnectionId"', $template);
-        self::assertStringContainsString('${this.requestMirror}/${this.backupRepository.id}/mirror', $script);
-
-        self::assertStringContainsString('saveMirrorTarget(', $script);
-        self::assertStringContainsString('this.mirrorForm.s3ConnectionId', $script);
-        self::assertStringContainsString('muwa-backup-repository.mirror.saveError', $script);
-        // a mirror failure must still navigate to the created repository
+        self::assertStringNotContainsStringIgnoringCase('mirror', $template);
+        self::assertStringNotContainsString('<muwa-s3-connection-select', $template);
+        self::assertStringNotContainsStringIgnoringCase('mirror', $script);
+        // the created repository is opened, where the mirror target can be set
         self::assertStringContainsString("this.\$router.push({ name: 'muwa.backup.repository.detail'", $script);
+        self::assertStringContainsString(
+            '<muwa-s3-connection-select',
+            $this->read('page/muwa-backup-repository-detail/muwa-backup-repository-detail.html.twig')
+        );
     }
 
     public function testBackupStatusWidgetHasNoMirrorColumn(): void

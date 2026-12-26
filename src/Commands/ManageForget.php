@@ -29,6 +29,8 @@ use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 )]
 class ManageForget extends Commands
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -76,11 +78,12 @@ class ManageForget extends Commands
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         $inputBackupRepositoryId = $this->checkInputForBackupRepositoryId($input);
-        if($this->pluginSettings->isEnabled() && $inputBackupRepositoryId) {
-
-            $snapshot = $this->manageService->forgetSnapshots($inputBackupRepositoryId, false);
-            $output->writeln($snapshot);
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
         }
+
+        $snapshot = $this->manageService->forgetSnapshots($inputBackupRepositoryId, false);
+        $output->writeln($snapshot);
 
         return 0;
     }

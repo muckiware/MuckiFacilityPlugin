@@ -12,6 +12,8 @@
 namespace MuckiFacilityPlugin\Subscriber;
 
 use MuckiFacilityPlugin\Events\BackupFailedEvent;
+use MuckiFacilityPlugin\Events\BackupRuntimeDiscrepancyEvent;
+use MuckiFacilityPlugin\Events\BackupStorageDiscrepancyEvent;
 use MuckiFacilityPlugin\Events\BackupSucceededEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpFailedEvent;
 use MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent;
@@ -22,8 +24,8 @@ use Shopware\Core\Framework\Event\BusinessEventCollectorEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
- * Makes the repository upload events, the database dump failure/incomplete events and the backup result events
- * (succeeded / failed) selectable as triggers in the Flow Builder.
+ * Makes the repository upload events, the database dump failure/incomplete events, the backup result events
+ * (succeeded / failed) and the backup discrepancy events selectable as triggers in the Flow Builder.
  */
 class RepositoryUploadBusinessEventSubscriber implements EventSubscriberInterface
 {
@@ -49,6 +51,8 @@ class RepositoryUploadBusinessEventSubscriber implements EventSubscriberInterfac
             DatabaseDumpIncompleteEvent::class,
             BackupSucceededEvent::class,
             BackupFailedEvent::class,
+            BackupRuntimeDiscrepancyEvent::class,
+            BackupStorageDiscrepancyEvent::class,
         ] as $class) {
             $definition = $this->collector->define($class);
             if ($definition === null) {

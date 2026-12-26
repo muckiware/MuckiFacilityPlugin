@@ -5,6 +5,10 @@
         <input-field type="bool">
             <name>active</name>
             <label>Active</label>
+            <label lang="de-DE">Aktiv</label>
+            <helpText>Off: no backups are run, neither by schedule nor from the administration or the command line.</helpText>
+            <helpText lang="de-DE">Aus: es laufen keine Backups, weder per Zeitplan noch über die Administration oder die Kommandozeile.</helpText>
+            <defaultValue>true</defaultValue>
         </input-field>
     </card>
     <card>
@@ -62,6 +66,28 @@
         <input-field type="text">
             <name>ownPathResticBinary</name>
             <label>Own path to binary of restic</label>
+        </input-field>
+    </card>
+    <card>
+        <title>Discrepancies between backups</title>
+        <title lang="de-DE">Abweichungen zwischen Backups</title>
+        <input-field type="int">
+            <name>runtimeDiscrepancyThreshold</name>
+            <label>Runtime: threshold (percent)</label>
+            <label lang="de-DE">Laufzeit: Schwelle (Prozent)</label>
+            <helpText>The event "Backup / Runtime discrepancy" is triggered when the runtime of a backup is longer or shorter than the previous one by more than this value. Applies to all repositories without a value of their own.</helpText>
+            <helpText lang="de-DE">Das Event „Backup / Abweichung der Laufzeit“ wird ausgelöst, wenn ein Backup um mehr als diesen Wert länger oder kürzer dauert als das vorherige. Gilt für alle Repositorys ohne eigenen Wert.</helpText>
+            <defaultValue>75</defaultValue>
+            <min>0</min>
+        </input-field>
+        <input-field type="int">
+            <name>storageDiscrepancyThreshold</name>
+            <label>Snapshot size: threshold (percent)</label>
+            <label lang="de-DE">Snapshot-Größe: Schwelle (Prozent)</label>
+            <helpText>The event "Backup / Snapshot size discrepancy" is triggered when the snapshots of a backup are larger or smaller than those of the previous one by more than this value. A backup can shrink by 100 % at most: from 100 on, only growth is reported. Applies to all repositories without a value of their own.</helpText>
+            <helpText lang="de-DE">Das Event „Backup / Abweichung der Snapshot-Größe“ wird ausgelöst, wenn die Snapshots eines Backups um mehr als diesen Wert größer oder kleiner sind als die des vorherigen. Ein Backup kann höchstens um 100 % kleiner werden: Ab 100 wird nur noch Zunahme gemeldet. Gilt für alle Repositorys ohne eigenen Wert.</helpText>
+            <defaultValue>75</defaultValue>
+            <min>0</min>
         </input-field>
     </card>
     <card>

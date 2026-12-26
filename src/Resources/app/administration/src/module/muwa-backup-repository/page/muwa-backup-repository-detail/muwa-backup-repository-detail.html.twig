@@ -520,6 +520,7 @@
                                     <template #column-backupPath="{ item, itemIndex }">
                                         <muwa-backup-repository-path-field
                                             v-model:value="item.backupPath"
+                                            backup-source
                                             :name="`backupPath-${itemIndex}`"
                                         />
                                     </template>
@@ -665,6 +666,33 @@
                             {% endblock %}
                         {% endblock %}
 
+                    </sw-card>
+
+                    <sw-card positionIdentifier="muwaBackupRepositoryDiscrepancy" v-if="backupRepository && tab === 'backupRepositoryConfig'" :title="$t('muwa-backup-repository.discrepancy.title')">
+                        {% block muwa_backup_repository_detail_discrepancy %}
+                            <div
+                                v-html="$t('muwa-backup-repository.discrepancy.description')"
+                                class="muwa-backup-repository-detail-discrepancy__description"
+                            ></div>
+                            <sw-number-field
+                                v-model:value="backupRepository.runtimeDiscrepancyThreshold"
+                                name="runtimeDiscrepancyThreshold"
+                                number-type="int"
+                                allow-empty
+                                :min="0"
+                                :label="$t('muwa-backup-repository.discrepancy.runtimeLabel')"
+                                :placeholder="$t('muwa-backup-repository.discrepancy.placeholder')"
+                            />
+                            <sw-number-field
+                                v-model:value="backupRepository.storageDiscrepancyThreshold"
+                                name="storageDiscrepancyThreshold"
+                                number-type="int"
+                                allow-empty
+                                :min="0"
+                                :label="$t('muwa-backup-repository.discrepancy.storageLabel')"
+                                :placeholder="$t('muwa-backup-repository.discrepancy.placeholder')"
+                            />
+                        {% endblock %}
                     </sw-card>
 
                     {# Tab Checks #}

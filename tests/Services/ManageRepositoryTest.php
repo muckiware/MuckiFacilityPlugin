@@ -47,6 +47,22 @@ class ManageRepositoryTest extends TestCase
         $this->settings->method('hasOwnResticBinaryPath')->willReturn(false);
     }
 
+    public function testSnapshotBytesSumUpTheSnapshotsOfTheRun(): void
+    {
+        $since = new \DateTimeImmutable('2026-12-26T10:00:00.700+00:00');
+        $old = ['id' => 'a', 'time' => '2026-12-25T10:00:00Z', 'summary' => ['total_bytes_processed' => 5000]];
+        $database = ['id' => 'b', 'time' => '2026-12-26T11:00:00.9123456+01:00', 'summary' => ['total_bytes_processed' => 100]];
+        $files = ['id' => 'c', 'time' => '2026-12-26T10:00:04.123456789Z', 'summary' => ['total_bytes_processed' => 20]];
+
+        static::assertSame(120, ManageRepository::sumSnapshotBytes([$old, $database, $files], $since));
+        static::assertNull(ManageRepository::sumSnapshotBytes([$old], $since), 'no snapshot in this run');
+        static::assertNull(
+            ManageRepository::sumSnapshotBytes([$database, ['id' => 'd', 'time' => '2026-12-26T10:00:05Z']], $since),
+            'restic before 0.17 stores no size'
+        );
+        static::assertNull(ManageRepository::sumSnapshotBytes(null, $since));
+    }
+
     private function service(
         ?Manage $manage,
         ?Backup $backup = null,

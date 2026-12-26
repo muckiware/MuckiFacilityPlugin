@@ -68,6 +68,7 @@ class BackupRunDefinition extends EntityDefinition
             (new StringField('source', 'source', 16))->addFlags(new Required(), new ApiAware(), $ro()),
             (new StringField('error', 'error', 1024))->addFlags(new ApiAware(), $ro()),
             (new JsonField('dump_report', 'dumpReport'))->addFlags(new ApiAware(), $ro()),
+            (new IntField('snapshot_size', 'snapshotSize'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('queued_at', 'queuedAt'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('started_at', 'startedAt'))->addFlags(new ApiAware(), $ro()),
             (new DateTimeField('finished_at', 'finishedAt'))->addFlags(new ApiAware(), $ro()),

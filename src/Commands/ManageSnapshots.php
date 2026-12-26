@@ -35,6 +35,8 @@ use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 )]
 class ManageSnapshots extends Command
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -83,23 +85,24 @@ class ManageSnapshots extends Command
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         $inputBackupRepositoryId = $this->checkInputForBackupRepositoryId($input);
-        if($this->pluginSettings->isEnabled() && $inputBackupRepositoryId) {
-
-            $snapshotIds = $this->checkInputForRemoveSnapshotIds($input);
-            if(!empty($snapshotIds)) {
-
-                $outputExecution = $this->manageService->removeSnapshotByIds(
-                    $inputBackupRepositoryId,
-                    $snapshotIds,
-                    false
-                );
-            } else {
-                $outputExecution = $this->manageService->getSnapshots($inputBackupRepositoryId, false);
-            }
-
-            $this->manageService->saveSnapshots($inputBackupRepositoryId);
-            $output->writeln($outputExecution);
+        if (!$this->pluginSettings->isEnabled()) {
+            return $this->failInactivePlugin($output);
         }
+
+        $snapshotIds = $this->checkInputForRemoveSnapshotIds($input);
+        if(!empty($snapshotIds)) {
+
+            $outputExecution = $this->manageService->removeSnapshotByIds(
+                $inputBackupRepositoryId,
+                $snapshotIds,
+                false
+            );
+        } else {
+            $outputExecution = $this->manageService->getSnapshots($inputBackupRepositoryId, false);
+        }
+
+        $this->manageService->saveSnapshots($inputBackupRepositoryId);
+        $output->writeln($outputExecution);
 
         return 0;
     }

@@ -72,6 +72,12 @@ export default {
             required: false,
             default: false,
         },
+        // Path is only read by restic, which may have more rights than the web server user.
+        backupSource: {
+            type: Boolean,
+            required: false,
+            default: false,
+        },
         repositoryPath: {
             type: [String, null],
             required: false,
@@ -300,7 +306,7 @@ export default {
 
             this.httpClient.post(
                 this.selectFile ? this.requestFiles : this.requestDirectories,
-                { path: path || null },
+                { path: path || null, backupSource: this.backupSource },
                 { headers: this.getApiHeader() },
             ).then((response) => {
                 if (sequence !== this.listSequence) {
@@ -343,7 +349,7 @@ export default {
         },
 
         openDirectory(directory) {
-            if (!directory.readable) {
+            if (!directory.readable && !directory.backupReadable) {
                 return;
             }
             this.loadDirectories(directory.path);
