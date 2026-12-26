@@ -15,6 +15,9 @@ All notable changes to this project will be documented in this file.
 - Folder browser of the backup paths: a folder the web server user cannot read was locked with "no read
   permission", although restic can read it (e.g. with the capability `CAP_DAC_READ_SEARCH`). It is now marked as
   "readable by the backup" and can be selected. restic itself is asked, all other path fields are unchanged.
+### Changed
+- The page for creating a backup repository no longer shows the cards "S3 mirror" (#58) and the
+  pre/post backup commands (#59). Both are set on the detail page, which opens after the creation.
 
 ### [0.13.0]
 ### Added
