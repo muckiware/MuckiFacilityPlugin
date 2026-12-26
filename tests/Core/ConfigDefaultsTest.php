@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MuckiFacilityPlugin\tests\Core;
 
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\Framework\Util\XmlReader;
 use Shopware\Core\System\SystemConfig\Util\ConfigReader;
 
 /**
@@ -29,7 +30,9 @@ class ConfigDefaultsTest extends TestCase
             // Shopware 6.7 returns tabs containing the cards, 6.6 returns the cards directly
             foreach ($entry['cards'] ?? [$entry] as $card) {
                 foreach ($card['elements'] as $element) {
-                    $defaults[$element['name']] = $element['defaultValue'] ?? null;
+                    $default = $element['defaultValue'] ?? null;
+                    // 6.7 reads typed values, 6.6 reads strings and converts them this way when saving
+                    $defaults[$element['name']] = is_string($default) ? XmlReader::phpize($default) : $default;
                 }
             }
         }
