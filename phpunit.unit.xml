@@ -38,6 +38,7 @@
             <file>tests/Controller/TakeoverBackupRepositoryControllerTest.php</file>
             <file>tests/Services/BatchFileUploaderTest.php</file>
             <file>tests/Administration/BatchFileUploadAdministrationTest.php</file>
+            <file>tests/Administration/CreatePageAdministrationTest.php</file>
             <file>tests/Administration/CreatePageSnippetAdministrationTest.php</file>
             <file>tests/Administration/RestoreDirectoryTreeAdministrationTest.php</file>
             <file>tests/Administration/DatabaseConnectionAdministrationTest.php</file>

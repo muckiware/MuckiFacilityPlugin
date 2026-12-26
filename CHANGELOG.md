@@ -18,8 +18,10 @@ All notable changes to this project will be documented in this file.
 - The page for creating a backup repository showed raw snippet keys instead of texts after the creation and
   when the password was missing.
 ### Changed
-- The page for creating a backup repository no longer shows the cards "S3 mirror" (#58) and the
-  pre/post backup commands (#59). Both are set on the detail page, which opens after the creation.
+- The page for creating a backup repository no longer shows the cards "S3 mirror" (#58), pre/post backup
+  commands (#59), "Backup paths" and "Delete of snapshots". They are set on the detail page, which opens
+  after the creation. A new repository starts without backup paths and with the same retention as before
+  (7 daily, 5 weekly, 12 monthly, 35 yearly).
 
 ### [0.13.0]
 ### Added

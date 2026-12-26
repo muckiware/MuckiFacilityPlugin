@@ -11,13 +11,15 @@ final class BackupSourcePathFieldAdministrationTest extends TestCase
 
     public function testOnlyBackupPathFieldsAskForTheReadAccessOfRestic(): void
     {
-        foreach (['create', 'detail'] as $page) {
+        foreach (['create' => 0, 'detail' => 1] as $page => $expectedSources) {
             $template = $this->read(sprintf('page/muwa-backup-repository-%1$s/muwa-backup-repository-%1$s.html.twig', $page));
             preg_match_all('#<muwa-backup-repository-path-field.*?/>#s', $template, $fields);
 
             $sources = array_filter($fields[0], static fn (string $field): bool => preg_match('/\sbackup-source\s/', $field) === 1);
-            self::assertCount(1, $sources, $page);
-            self::assertStringContainsString('item.backupPath', (string) reset($sources), $page);
+            self::assertCount($expectedSources, $sources, $page);
+            foreach ($sources as $source) {
+                self::assertStringContainsString('item.backupPath', $source, $page);
+            }
         }
     }
 

@@ -63,24 +63,6 @@ Component.register('muwa-backup-repository-create', {
             return this.repositoryFactory.create('muwa_backup_repository');
         },
 
-        backupPathsColumns() {
-
-            return [
-                {
-                    property: 'backupPath',
-                    label: 'muwa-backup-repository.detail.backupPathLabel',
-                    allowResize: true,
-                    width: '95%',
-                },
-                {
-                    property: 'compress',
-                    label: 'muwa-backup-repository.detail.compressPathLabel',
-                    allowResize: true,
-                    width: '5%',
-                }
-            ];
-        },
-
         isV6600() {
             return this.V6_6_0_0;
         },
@@ -107,18 +89,6 @@ Component.register('muwa-backup-repository-create', {
                     label: option.label,
                 };
             });
-        },
-
-        getBackupPaths() {
-            return this.backupRepository.backupPaths;
-        },
-
-        backupPathExist() {
-
-            if(this.backupRepository.backupPaths) {
-                return this.backupRepository.backupPaths.length > 0;
-            }
-            return false;
         },
     },
 
@@ -220,46 +190,6 @@ Component.register('muwa-backup-repository-create', {
             }
 
             return false
-        },
-
-        onAddBackupPath() {
-
-            if(this.backupRepository.backupPaths.length !== undefined && this.backupRepository.backupPaths.length >= 1) {
-                this.backupRepository.backupPaths.forEach(currentBackupPath => { currentBackupPath.position += 1; });
-            } else {
-                this.backupRepository.backupPaths = [];
-            }
-
-            this.backupRepository.backupPaths.unshift({
-                id: createId(),
-                isDefault: false,
-                backupPath: '',
-                compress: false,
-                position: 0
-            });
-        },
-
-        onDeleteBackupPath(id) {
-
-            this.backupRepository.backupPaths = this.backupRepository.backupPaths.filter((backupPath) => {
-                return backupPath.id !== id;
-            });
-        },
-
-        loadBackupsPaths() {
-
-            if(this.backupRepository && this.backupRepository.backupPaths) {
-
-                this.backupRepository.backupPaths.forEach((backupPath) => {
-                    if (!backupPath.id) {
-                        backupPath.id = createId();
-                    }
-                });
-            }
-        },
-
-        getBackupPaths() {
-            return this.backupRepository.backupPaths;
         },
 
         getApiHeader() {

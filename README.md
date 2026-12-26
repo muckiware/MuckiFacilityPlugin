@@ -67,6 +67,14 @@ First you will need a repository configuration for the backup. The repository co
 | Repository Password | The backup repository will be encryped by a password. Remembering this password is very important! If you lose it, you won’t be able to get access to the data stored in the repository outside of the shop functionality. **Note that this password cannot be changed after creation!** |
 | Restore Path        | Enter here the absolute path for the target of the restored data.                                                                                                                                                                                                                        |
 
+### Initial Backup
+Click on the __Create new Repository__-button, for to create a new backup repository. This action creates then a configuration item in the shop database. And it creates the backup repository folder which is defined in the __Repository Path__ field.
+
+like this:<br>
+![backup-rep-folder.png](img%2Fbackup-rep-folder.png)
+
+Afterwards the detail page of the new repository opens. The following settings are only available there.
+
 ### Backup Paths
 Use the __Add backup path__-button for to define the files and folders which should be backup. You can choose a complete folder, or a single file.<br>
 ![backup_paths_config.png](img%2Fbackup_paths_config.png)<br>
@@ -117,12 +125,6 @@ bin/console muckiware:backup:snapshots <backupRepositoryId> --remove <snapshotId
 The snapshot ids are passed as comma separated list to the `--remove` option, for example
 `--remove 8888ec40,79766175`.
 This setup defines the daily, weekly, month or yearly values for this remove process. More details about the keep-parameters you can find in the restic documentation https://restic.readthedocs.io/en/latest/060_forget.html#removing-snapshots-according-to-a-policy
-
-### Initial Backup
-Finally, click on the __Create new Repository__-button, for to create a new backup repository. This action creates then a configuration item in the shop database. And it creates the backup repository folder which is defined in the __Repository Path__ field.
-
-like this:<br>
-![backup-rep-folder.png](img%2Fbackup-rep-folder.png)
 
 ## Take over an existing repository
 An existing local restic repository (for example one that was filled by a shell script and a cronjob)
