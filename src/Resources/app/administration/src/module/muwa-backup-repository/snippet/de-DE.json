@@ -204,6 +204,8 @@
       "chooseFolder": "Diesen Ordner wählen",
       "parentFolder": "Übergeordneter Ordner",
       "noPermission": "keine Leserechte",
+      "backupReadable": "vom Backup lesbar",
+      "notBrowsable": "Das Backup kann diesen Ordner lesen. Sein Inhalt lässt sich hier nur nicht anzeigen, weil dem Webserver-User die Leserechte fehlen.",
       "empty": "Keine Unterordner",
       "truncated": "Liste gekürzt – Pfad weiter eintippen",
       "loadError": "Der Ordner konnte nicht geladen werden.",

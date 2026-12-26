@@ -14,6 +14,7 @@
             <file>tests/Services/ManageRepositoryTest.php</file>
             <file>tests/Services/SettingsTest.php</file>
             <file>tests/Services/DirectoryBrowserTest.php</file>
+            <file>tests/Services/ResticReadAccessTest.php</file>
             <file>tests/Services/RepositoryTakeoverTest.php</file>
             <file>tests/Services/BackupPathSuggestionsTest.php</file>
             <file>tests/Services/RestoreDirectoryBrowserTest.php</file>
@@ -50,6 +51,7 @@
             <file>tests/Administration/DumpWarningAdministrationTest.php</file>
             <file>tests/Administration/ByteSizeAdministrationTest.php</file>
             <file>tests/Administration/LongTextAdministrationTest.php</file>
+            <file>tests/Administration/BackupSourcePathFieldAdministrationTest.php</file>
             <file>tests/Administration/ExcludePatternsAdministrationTest.php</file>
             <file>tests/Services/Crypto/SecretCipherTest.php</file>
             <file>tests/Services/Content/RepositoryPasswordResolverTest.php</file>
@@ -69,6 +71,7 @@
             <file>tests/Core/Content/BackupRepositorySnapshotsDefinitionTest.php</file>
             <file>tests/Services/Content/BackupFileSnapshotsRepositoryTest.php</file>
             <file>tests/Core/ConfigPathTest.php</file>
+            <file>tests/Core/ConfigDefaultsTest.php</file>
             <file>tests/Core/MysqlDumpOptionTest.php</file>
             <file>tests/Entity/DumpReportTest.php</file>
             <file>tests/Core/S3ProvidersTest.php</file>
@@ -94,6 +97,7 @@
             <file>tests/Services/RepositoryMirrorTest.php</file>
             <file>tests/Commands/RepositoryUploadTest.php</file>
             <file>tests/Commands/DumpTest.php</file>
+            <file>tests/Commands/InactivePluginTest.php</file>
             <file>tests/Core/Database/DbIdentifierTest.php</file>
             <file>tests/Database/TableRunner/CleanupRunnerTest.php</file>
             <file>tests/Database/TableRunner/TempTableNamingTest.php</file>

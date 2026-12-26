@@ -36,6 +36,7 @@ use MuckiFacilityPlugin\Services\DirectoryBrowser;
 use MuckiFacilityPlugin\Services\Helper;
 use MuckiFacilityPlugin\Services\ManageRepository;
 use MuckiFacilityPlugin\Services\RepositoryTakeover;
+use MuckiFacilityPlugin\Services\ResticReadAccess;
 use MuckiFacilityPlugin\Services\Settings;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 
@@ -76,7 +77,11 @@ class RepositoryTakeoverTest extends TestCase
             $this->backupRepository,
             $this->snapshotsRepository,
             $this->manageRepository,
-            new DirectoryBrowser($this->createMock(SettingsInterface::class), $kernel),
+            new DirectoryBrowser(
+                $this->createMock(SettingsInterface::class),
+                $kernel,
+                $this->createMock(ResticReadAccess::class)
+            ),
             new Helper(),
             $this->messageBus,
             new Settings(

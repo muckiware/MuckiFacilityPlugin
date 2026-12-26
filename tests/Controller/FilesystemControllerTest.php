@@ -65,6 +65,25 @@ class FilesystemControllerTest extends TestCase
         static::assertSame(200, $response->getStatusCode());
     }
 
+    public function testListDirectoriesPassesTheBackupSourceFlag(): void
+    {
+        $flags = [];
+        $browser = $this->createMock(DirectoryBrowser::class);
+        $browser->method('listDirectories')->willReturnCallback(
+            static function (?string $path, bool $backupSource = false) use (&$flags): array {
+                $flags[] = $backupSource;
+
+                return [];
+            }
+        );
+        $controller = new FilesystemController($browser);
+        foreach ([['backupSource' => true], ['backupSource' => 'true'], []] as $data) {
+            $controller->listDirectories(new RequestDataBag(['path' => '/mnt'] + $data), Context::createDefaultContext());
+        }
+
+        static::assertSame([true, false, false], $flags);
+    }
+
     public function testCheckDumpPathPassesAllThreeFields(): void
     {
         $result = ['rejection' => null, 'writable' => true, 'resolvedPath' => '/a'];

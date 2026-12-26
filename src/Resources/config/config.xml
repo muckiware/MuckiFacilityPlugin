@@ -5,6 +5,10 @@
         <input-field type="bool">
             <name>active</name>
             <label>Active</label>
+            <label lang="de-DE">Aktiv</label>
+            <helpText>Off: no backups are run, neither by schedule nor from the administration or the command line.</helpText>
+            <helpText lang="de-DE">Aus: es laufen keine Backups, weder per Zeitplan noch über die Administration oder die Kommandozeile.</helpText>
+            <defaultValue>true</defaultValue>
         </input-field>
     </card>
     <card>

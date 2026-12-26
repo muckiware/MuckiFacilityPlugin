@@ -29,6 +29,8 @@ use MuckiFacilityPlugin\Services\RepositoryStats as RepositoryStatsService;
 )]
 class RepositoryStats extends Command
 {
+    use FailsWhenPluginInactive;
+
     protected ?ContainerInterface $container = null;
 
     public function __construct(
@@ -64,9 +66,7 @@ class RepositoryStats extends Command
     {
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
         if (!$this->pluginSettings->isEnabled()) {
-
-            $output->writeln('MuckiFacilityPlugin is not enabled');
-            return 0;
+            return $this->failInactivePlugin($output);
         }
 
         $collected = $this->repositoryStats->collectAndSave($backupRepositoryId);

@@ -204,6 +204,8 @@
       "chooseFolder": "Choose this folder",
       "parentFolder": "Parent folder",
       "noPermission": "no read permission",
+      "backupReadable": "readable by the backup",
+      "notBrowsable": "The backup can read this folder. Its content just cannot be shown here because the web server user has no read permission.",
       "empty": "No subfolders",
       "truncated": "List truncated – keep typing the path",
       "loadError": "The folder could not be loaded.",

@@ -398,9 +398,13 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\BackupRunLogCollector"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\SettingsInterface" alias="MuckiFacilityPlugin\Services\Settings"/>
+        <service id="MuckiFacilityPlugin\Services\ResticReadAccess">
+            <argument type="service" id="MuckiFacilityPlugin\Services\ResticBinaryInfo"/>
+        </service>
         <service id="MuckiFacilityPlugin\Services\DirectoryBrowser" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
             <argument type="service" id="kernel"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\ResticReadAccess"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\RestoreDirectoryBrowser" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>

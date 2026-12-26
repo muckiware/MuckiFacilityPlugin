@@ -520,6 +520,7 @@
                                     <template #column-backupPath="{ item, itemIndex }">
                                         <muwa-backup-repository-path-field
                                             v-model:value="item.backupPath"
+                                            backup-source
                                             :name="`backupPath-${itemIndex}`"
                                         />
                                     </template>
