@@ -93,6 +93,9 @@ class BackupRepositoryDefinition extends EntityDefinition
             (new IntField('forget_weekly', 'forgetWeekly')),
             (new IntField('forget_monthly', 'forgetMonthly')),
             (new IntField('forget_yearly', 'forgetYearly')),
+            // percent, null = global setting
+            (new IntField('runtime_discrepancy_threshold', 'runtimeDiscrepancyThreshold', 0)),
+            (new IntField('storage_discrepancy_threshold', 'storageDiscrepancyThreshold', 0)),
             (new FkField('database_connection_id', 'databaseConnectionId', DatabaseConnectionDefinition::class)),
 
             (new ManyToOneAssociationField(

@@ -54,6 +54,23 @@ final class BackupRunTrackerTest extends TestCase
         self::assertNull($this->tracker($db)->findRun(self::RUN)?->source);
     }
 
+    public function testFinishStoresTheSnapshotSizeOnlyWhenKnown(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $statements = [];
+        $db->method('executeStatement')->willReturnCallback(function (string $sql, array $params = []) use (&$statements): int {
+            $statements[] = [$sql, $params];
+            return 1;
+        });
+
+        $this->tracker($db)->finish(self::RUN, BackupRunStatus::SUCCEEDED, null, null, 322490);
+        $this->tracker($db)->finish(self::RUN, BackupRunStatus::SUCCEEDED);
+
+        self::assertStringContainsString('`snapshot_size` = :snapshotSize', $statements[0][0]);
+        self::assertSame(322490, $statements[0][1]['snapshotSize']);
+        self::assertStringNotContainsString('snapshot_size', $statements[1][0]);
+    }
+
     public function testCreateInsertsWaitingRunWithQueuedStepAndPrunesOldRuns(): void
     {
         $db = $this->createMock(Connection::class);

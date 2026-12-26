@@ -20,6 +20,7 @@ use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
 use MuckiFacilityPlugin\Migration\Migration1796731200;
+use MuckiFacilityPlugin\Migration\Migration1798275600;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 use Shopware\Core\Framework\Uuid\Uuid;
 
@@ -104,14 +105,20 @@ class MuckiFacilityPluginUninstallTest extends TestCase
 
         self::assertStringContainsString('DELETE FROM `flow`', $statements[0][0]);
         self::assertSame(
-            [Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_SUCCEEDED), Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_FAILED)],
+            array_map(Uuid::fromHexToBytes(...), [
+                Migration1796731200::FLOW_ID_SUCCEEDED,
+                Migration1796731200::FLOW_ID_FAILED,
+                Migration1798275600::FLOW_ID_RUNTIME,
+                Migration1798275600::FLOW_ID_STORAGE,
+            ]),
             $statements[0][1]['ids']
         );
+        $mailTemplateTypes = [...Migration1796731200::MAIL_TEMPLATE_TYPES, ...Migration1798275600::MAIL_TEMPLATE_TYPES];
         self::assertStringContainsString('`mail_template`', $statements[1][0]);
         self::assertStringContainsString('DELETE', $statements[1][0]);
-        self::assertSame(Migration1796731200::MAIL_TEMPLATE_TYPES, $statements[1][1]['names']);
+        self::assertSame($mailTemplateTypes, $statements[1][1]['names']);
         self::assertStringContainsString('DELETE FROM `mail_template_type`', $statements[2][0]);
-        self::assertSame(Migration1796731200::MAIL_TEMPLATE_TYPES, $statements[2][1]['names']);
+        self::assertSame($mailTemplateTypes, $statements[2][1]['names']);
         self::assertStringContainsString('DROP TABLE IF EXISTS', $statements[3][0]);
         self::assertCount(13, $statements);
     }

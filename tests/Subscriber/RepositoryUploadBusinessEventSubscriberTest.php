@@ -44,6 +44,8 @@ class RepositoryUploadBusinessEventSubscriberTest extends TestCase
         static::assertTrue($response->has(\MuckiFacilityPlugin\Events\DatabaseDumpIncompleteEvent::EVENT_NAME));
         static::assertTrue($response->has(\MuckiFacilityPlugin\Events\BackupSucceededEvent::EVENT_NAME));
         static::assertTrue($response->has(\MuckiFacilityPlugin\Events\BackupFailedEvent::EVENT_NAME));
-        static::assertCount(6, $response);
+        static::assertTrue($response->has(\MuckiFacilityPlugin\Events\BackupRuntimeDiscrepancyEvent::EVENT_NAME));
+        static::assertTrue($response->has(\MuckiFacilityPlugin\Events\BackupStorageDiscrepancyEvent::EVENT_NAME));
+        static::assertCount(8, $response);
     }
 }

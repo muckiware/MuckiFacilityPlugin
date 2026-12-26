@@ -20,6 +20,12 @@ class ConfigDefaultsTest extends TestCase
         self::assertTrue($this->defaultValues()['active'] ?? null);
     }
 
+    public function testDiscrepancyThresholdsDefaultTo75Percent(): void
+    {
+        self::assertSame(75, $this->defaultValues()['runtimeDiscrepancyThreshold'] ?? null);
+        self::assertSame(75, $this->defaultValues()['storageDiscrepancyThreshold'] ?? null);
+    }
+
     /**
      * @return array<string, mixed>
      */

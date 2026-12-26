@@ -500,6 +500,39 @@ class BackupTest extends TestCase
         ], $sequence);
     }
 
+    public function testSnapshotSizeOfTheRunIsAvailableAfterTheBackup(): void
+    {
+        $settings = new BackupRepositorySettings();
+        $settings->setBackupRepositoryId(Uuid::randomHex());
+        $settings->setBackupType(BackupTypes::NONE_DATABASE->value);
+        $settings->setBackupPaths([]);
+        $runner = $this->createMock(BackupInterface::class);
+        $runner->method('getBackupResults')->willReturn([]);
+        $factory = $this->createMock(BackupRunnerFactory::class);
+        $factory->method('createBackupRunner')->willReturn($runner);
+        $manageService = $this->createMock(ManageService::class);
+        $manageService->method('getSavedSnapshotBytes')->willReturnOnConsecutiveCalls(322490, null);
+
+        $service = new BackupService(
+            $this->createMock(LoggerInterface::class),
+            $factory,
+            $this->createMock(BackupRepository::class),
+            $this->createMock(BackupRepositoryChecks::class),
+            $this->createMock(PluginSettings::class),
+            $this->createMock(PluginHelper::class),
+            $manageService,
+            $this->createMock(ServicesCliOutput::class),
+            $this->createMock(RepositoryStats::class),
+            new EventDispatcher(),
+            $this->createMock(MessageBusInterface::class)
+        );
+
+        $service->createBackup($settings, false);
+        static::assertSame(322490, $service->getSnapshotBytes());
+        $service->createBackup($settings, false);
+        static::assertNull($service->getSnapshotBytes(), 'the size of the previous run must not remain');
+    }
+
     public function testCreateBackupSavesDurationOnTheStatsEntryOfTheRun(): void
     {
         $backupRepositoryId = Uuid::randomHex();

@@ -514,6 +514,29 @@ final class BackupExecutionTest extends TestCase
         self::assertSame(['finish', 'dispatch'], $log);
     }
 
+    public function testDiscrepanciesAreReportedAfterTheResultWithTheSnapshotSizeOfTheRun(): void
+    {
+        $backup = $this->createMock(Backup::class);
+        $backup->method('prepareCreateBackup')->willReturn($this->settings());
+        $backup->method('getSnapshotBytes')->willReturn(322490);
+        $log = [];
+        $calls = [];
+        $tracker = $this->createMock(BackupRunTracker::class);
+        $tracker->expects(self::once())->method('finish')->with('run-id', BackupRunStatus::SUCCEEDED, null, null, 322490);
+        $discrepancies = $this->createMock(\MuckiFacilityPlugin\Schedule\BackupDiscrepancyEventDispatcher::class);
+        $discrepancies->expects(self::once())->method('dispatch')
+            ->with('repository-id', 'Daily backup', BackupRunStatus::SUCCEEDED, 'run-id')
+            ->willReturnCallback(function () use (&$log): void {
+                $log[] = 'discrepancies';
+            });
+        $n = [];
+
+        (new BackupExecution($backup, $this->lockFactory(), $this->notifier($n), $tracker, $this->resultEvents($calls, $log), null, $discrepancies))
+            ->execute('repository-id', 'run-id');
+
+        self::assertSame(['dispatch', 'discrepancies'], $log);
+    }
+
     public function testSuccessfulRunIsStartedAndFinishedAsSucceeded(): void
     {
         $backup = $this->createMock(Backup::class);

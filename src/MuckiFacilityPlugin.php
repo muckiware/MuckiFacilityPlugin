@@ -32,6 +32,7 @@ use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
 use MuckiFacilityPlugin\Migration\Migration1796731200;
+use MuckiFacilityPlugin\Migration\Migration1798275600;
 
 /**
  * Add dependencies from composer
@@ -66,32 +67,35 @@ class MuckiFacilityPlugin extends Plugin
     }
 
     /**
-     * Flows and mail templates of the backup result mails (Migration1796731200). Sequences and translations
-     * go with them (FK cascade); templates before their types, the type FK is SET NULL.
+     * Flows and mail templates of the backup result and discrepancy mails (Migration1796731200, Migration1798275600).
+     * Sequences and translations go with them (FK cascade); templates before their types, the type FK is SET NULL.
      */
     private function removeMailNotifications(): void
     {
         /** @var Connection $connection */
         $connection = $this->container->get(Connection::class);
+        $mailTemplateTypes = [...Migration1796731200::MAIL_TEMPLATE_TYPES, ...Migration1798275600::MAIL_TEMPLATE_TYPES];
 
         $connection->executeStatement(
             'DELETE FROM `flow` WHERE `id` IN (:ids)',
-            ['ids' => [
-                Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_SUCCEEDED),
-                Uuid::fromHexToBytes(Migration1796731200::FLOW_ID_FAILED),
-            ]],
+            ['ids' => array_map(Uuid::fromHexToBytes(...), [
+                Migration1796731200::FLOW_ID_SUCCEEDED,
+                Migration1796731200::FLOW_ID_FAILED,
+                Migration1798275600::FLOW_ID_RUNTIME,
+                Migration1798275600::FLOW_ID_STORAGE,
+            ])],
             ['ids' => ArrayParameterType::STRING]
         );
         $connection->executeStatement(
             'DELETE `mail_template` FROM `mail_template`
              JOIN `mail_template_type` ON `mail_template_type`.`id` = `mail_template`.`mail_template_type_id`
              WHERE `mail_template_type`.`technical_name` IN (:names)',
-            ['names' => Migration1796731200::MAIL_TEMPLATE_TYPES],
+            ['names' => $mailTemplateTypes],
             ['names' => ArrayParameterType::STRING]
         );
         $connection->executeStatement(
             'DELETE FROM `mail_template_type` WHERE `technical_name` IN (:names)',
-            ['names' => Migration1796731200::MAIL_TEMPLATE_TYPES],
+            ['names' => $mailTemplateTypes],
             ['names' => ArrayParameterType::STRING]
         );
     }

@@ -38,6 +38,7 @@
             <file>tests/Controller/TakeoverBackupRepositoryControllerTest.php</file>
             <file>tests/Services/BatchFileUploaderTest.php</file>
             <file>tests/Administration/BatchFileUploadAdministrationTest.php</file>
+            <file>tests/Administration/BackupDiscrepancyAdministrationTest.php</file>
             <file>tests/Administration/CreatePageAdministrationTest.php</file>
             <file>tests/Administration/CreatePageSnippetAdministrationTest.php</file>
             <file>tests/Administration/RestoreDirectoryTreeAdministrationTest.php</file>
@@ -88,6 +89,7 @@
             <file>tests/Events/DatabaseDumpFailedEventTest.php</file>
             <file>tests/Events/DatabaseDumpIncompleteEventTest.php</file>
             <file>tests/Events/BackupResultEventTest.php</file>
+            <file>tests/Events/BackupDiscrepancyEventTest.php</file>
             <file>tests/Services/BackupRunLogCollectorTest.php</file>
             <file>tests/Subscriber/RepositoryUploadBusinessEventSubscriberTest.php</file>
             <file>tests/Services/Mirror/LocalRepositoryScannerTest.php</file>
@@ -113,6 +115,7 @@
             <directory>tests/Schedule</directory>
             <file>tests/BackupRun/BackupRunSchemaTest.php</file>
             <file>tests/BackupRun/BackupRunTrackerTest.php</file>
+            <file>tests/BackupRun/BackupRunComparisonReaderTest.php</file>
             <file>tests/BackupRun/BackupRunTrackerHealTest.php</file>
             <file>tests/BackupRun/DumpReportReaderTest.php</file>
         </testsuite>

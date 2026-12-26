@@ -35,7 +35,8 @@ class BackupExecution
         private readonly AdminNotification $adminNotification,
         private readonly BackupRunTracker $tracker,
         private readonly ?BackupResultEventDispatcher $resultEvents = null,
-        private readonly ?BackupRunLogCollector $runLog = null
+        private readonly ?BackupRunLogCollector $runLog = null,
+        private readonly ?BackupDiscrepancyEventDispatcher $discrepancyEvents = null
     ) {}
 
     /**
@@ -154,10 +155,17 @@ class BackupExecution
             throw $exception;
         } finally {
             if ($runId !== null) {
-                $this->tracker->finish($runId, $status, $error, $backupStarted ? $this->backup->getDumpReport() : null);
+                $this->tracker->finish(
+                    $runId,
+                    $status,
+                    $error,
+                    $backupStarted ? $this->backup->getDumpReport() : null,
+                    $backupStarted ? $this->backup->getSnapshotBytes() : null
+                );
             }
             $this->runLog?->stop();
             $this->reportResult($repositoryId, $name, $status, $runId, $startedAt, $error, $password);
+            $this->discrepancyEvents?->dispatch($repositoryId, $name, $status, $runId);
         }
     }
 

@@ -127,6 +127,16 @@ class BackupRepositoryEntity extends Entity
     protected int $forgetYearly;
 
     /**
+     * @var int|null percent, null = global setting
+     */
+    protected ?int $runtimeDiscrepancyThreshold = null;
+
+    /**
+     * @var int|null percent, null = global setting
+     */
+    protected ?int $storageDiscrepancyThreshold = null;
+
+    /**
      * @var bool
      */
     protected bool $compress;
@@ -503,6 +513,26 @@ class BackupRepositoryEntity extends Entity
     public function setForgetYearly(int $forgetYearly): void
     {
         $this->forgetYearly = $forgetYearly;
+    }
+
+    public function getRuntimeDiscrepancyThreshold(): ?int
+    {
+        return $this->runtimeDiscrepancyThreshold;
+    }
+
+    public function setRuntimeDiscrepancyThreshold(?int $runtimeDiscrepancyThreshold): void
+    {
+        $this->runtimeDiscrepancyThreshold = $runtimeDiscrepancyThreshold;
+    }
+
+    public function getStorageDiscrepancyThreshold(): ?int
+    {
+        return $this->storageDiscrepancyThreshold;
+    }
+
+    public function setStorageDiscrepancyThreshold(?int $storageDiscrepancyThreshold): void
+    {
+        $this->storageDiscrepancyThreshold = $storageDiscrepancyThreshold;
     }
 
     public function getHostname(): string
