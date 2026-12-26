@@ -27,7 +27,7 @@ jobs:
       matrix:
         php-versions: [ '8.4', '8.5' ]
         mysql-versions: [ '8.0', '8.4' ]
-        shopware-versions: [ 'v6.6.10.25', 'v6.7.14.1' ]
+        shopware-versions: [ 'v6.6.10.34', 'v6.7.17.1' ]
     services:
       mysql:
         image: mysql:${{ matrix.mysql-versions }}
