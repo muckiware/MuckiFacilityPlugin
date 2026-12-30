@@ -38,6 +38,7 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\Checks\BackupRepositoryChe
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepositorySnapshotsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Runs\BackupRunDefinition;
+use MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
@@ -119,6 +120,32 @@ class BackupRepositoryDefinition extends EntityDefinition
             (new ManyToOneAssociationField(
                 'mirrorS3Connection',
                 'mirror_s3_connection_id',
+                S3ConnectionDefinition::class,
+                'id',
+                false
+            )),
+
+            // Location of the repository itself (local, SSH/SFTP, S3). Written only through the
+            // dedicated services (system scope): the connection decides where credentials are sent.
+            (new StringField('location_type', 'locationType', 16))
+                ->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new FkField('ssh_connection_id', 'sshConnectionId', SshConnectionDefinition::class))
+                ->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new FkField('s3_connection_id', 's3ConnectionId', S3ConnectionDefinition::class))
+                ->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new StringField('s3_bucket', 's3Bucket'))
+                ->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
+
+            (new ManyToOneAssociationField(
+                'sshConnection',
+                'ssh_connection_id',
+                SshConnectionDefinition::class,
+                'id',
+                false
+            )),
+            (new ManyToOneAssociationField(
+                's3Connection',
+                's3_connection_id',
                 S3ConnectionDefinition::class,
                 'id',
                 false

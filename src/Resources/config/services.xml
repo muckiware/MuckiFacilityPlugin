@@ -127,6 +127,9 @@
         <service id="MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionDefinition">
             <tag name="shopware.entity.definition" entity="muwa_s3_connection" />
         </service>
+        <service id="MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionDefinition">
+            <tag name="shopware.entity.definition" entity="muwa_ssh_connection" />
+        </service>
         <service id="MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition">
             <tag name="shopware.entity.definition" entity="muwa_backup_repository_uploads" />
         </service>

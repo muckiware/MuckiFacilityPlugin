@@ -12,6 +12,7 @@
 namespace MuckiFacilityPlugin\Entity;
 
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 
 /**
  *
@@ -486,6 +487,23 @@ class BackupRepositorySettings
     {
         $this->databaseConnectionId = $databaseConnectionId;
     }
+
+    protected RepositoryLocation $location = RepositoryLocation::LOCAL;
+    protected ?string $sshConnectionId = null;
+    protected ?string $s3ConnectionId = null;
+    protected ?string $s3Bucket = null;
+
+    public function getLocation(): RepositoryLocation { return $this->location; }
+    public function setLocation(RepositoryLocation $location): void { $this->location = $location; }
+
+    public function getSshConnectionId(): ?string { return $this->sshConnectionId; }
+    public function setSshConnectionId(?string $sshConnectionId): void { $this->sshConnectionId = $sshConnectionId; }
+
+    public function getS3ConnectionId(): ?string { return $this->s3ConnectionId; }
+    public function setS3ConnectionId(?string $s3ConnectionId): void { $this->s3ConnectionId = $s3ConnectionId; }
+
+    public function getS3Bucket(): ?string { return $this->s3Bucket; }
+    public function setS3Bucket(?string $s3Bucket): void { $this->s3Bucket = $s3Bucket; }
 
     /**
      * @var list<string>

@@ -37,6 +37,7 @@ use MuckiFacilityPlugin\Exception\DatabaseBackupFailedException;
 use MuckiFacilityPlugin\Backup\Database\DumpFailureAwareInterface;
 use MuckiFacilityPlugin\Core\ConfigPath;
 use MuckiFacilityPlugin\Core\BackupTypes;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Backup\BackupRunnerFactory;
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
@@ -786,6 +787,10 @@ class Backup
             $createBackup->setPostBackupFailOnError($backupRepository->isPostBackupFailOnError());
             $createBackup->setDatabaseConnectionId($backupRepository->getDatabaseConnectionId());
             $createBackup->setExcludePatterns($backupRepository->getExcludePatterns());
+            $createBackup->setLocation(RepositoryLocation::tryFrom($backupRepository->getLocationType()) ?? RepositoryLocation::LOCAL);
+            $createBackup->setSshConnectionId($backupRepository->getSshConnectionId());
+            $createBackup->setS3ConnectionId($backupRepository->getS3ConnectionId());
+            $createBackup->setS3Bucket($backupRepository->getS3Bucket());
         }
 
         return $createBackup;

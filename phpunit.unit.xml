@@ -78,6 +78,8 @@
             <file>tests/Core/MysqlDumpOptionTest.php</file>
             <file>tests/Entity/DumpReportTest.php</file>
             <file>tests/Core/S3ProvidersTest.php</file>
+            <file>tests/Core/RepositoryLocationTest.php</file>
+            <file>tests/Core/Content/SshConnectionDefinitionTest.php</file>
             <file>tests/Core/CheckStatusTest.php</file>
             <file>tests/Services/Content/S3SecretResolverTest.php</file>
             <file>tests/Services/Content/S3ConnectionRepositoryTest.php</file>

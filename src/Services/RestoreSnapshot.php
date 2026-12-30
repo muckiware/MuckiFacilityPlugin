@@ -20,6 +20,7 @@ use MuckiRestic\Library\Restore;
 
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\ConfigPath;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Backup\BackupRunnerFactory;
 use MuckiFacilityPlugin\Backup\BackupInterface;
@@ -140,6 +141,10 @@ class RestoreSnapshot
             $createBackup->setRestorePath($backupRepository->getRestorePath());
             $createBackup->setRepositoryPath($backupRepository->getRepositoryPath());
             $createBackup->setRepositoryPassword($backupRepository->getRepositoryPassword());
+            $createBackup->setLocation(RepositoryLocation::tryFrom($backupRepository->getLocationType()) ?? RepositoryLocation::LOCAL);
+            $createBackup->setSshConnectionId($backupRepository->getSshConnectionId());
+            $createBackup->setS3ConnectionId($backupRepository->getS3ConnectionId());
+            $createBackup->setS3Bucket($backupRepository->getS3Bucket());
         }
 
         return $createBackup;
