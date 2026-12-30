@@ -1,0 +1,21 @@
+{% block muwa_ssh_connection_select %}
+    <div class="muwa-ssh-connection-select">
+        {# From 6.7 on sw-select-field renders mt-select, which binds via modelValue. #}
+        <sw-select-field
+            v-if="isV6700"
+            v-model="selectedValue"
+            :options="connectionOptions"
+            :disabled="disabled"
+            :placeholder="$t('muwa-backup-repository.sshConnection.selectPlaceholder')"
+            :label="$t('muwa-backup-repository.sshConnection.selectLabel')"
+        />
+        <sw-select-field
+            v-if="isV6600 && !isV6700"
+            v-model:value="selectedValue"
+            :options="connectionOptions"
+            :disabled="disabled"
+            :placeholder="$t('muwa-backup-repository.sshConnection.selectPlaceholder')"
+            :label="$t('muwa-backup-repository.sshConnection.selectLabel')"
+        />
+    </div>
+{% endblock %}

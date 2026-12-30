@@ -113,7 +113,7 @@ class SshConnectionController extends AbstractController
             return new JsonResponse(['success' => false, 'message' => ErrorSanitizer::sanitize($exception), 'keys' => []]);
         }
 
-        return new JsonResponse(['keys' => $keys]);
+        return new JsonResponse(['success' => true, 'keys' => $keys]);
     }
 
     /**

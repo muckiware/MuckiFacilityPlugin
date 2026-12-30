@@ -21,6 +21,15 @@
                     {{ $t('muwa-backup-repository.s3Connection.createButton') }}
                 </sw-button>
                 <sw-button
+                    v-else-if="tab === 'sshConnectionList'"
+                    variant="primary"
+                    position-identifier="muwa-ssh-connection-create-button"
+                    :disabled="!acl.can('muwa_backup_repository.creator')"
+                    :routerLink="{ name: 'muwa.backup.repository.sshConnectionCreate' }"
+                >
+                    {{ $t('muwa-backup-repository.sshConnection.createButton') }}
+                </sw-button>
+                <sw-button
                     v-else
                     variant="primary"
                     position-identifier="muwa-backup-repository-create-button"
@@ -63,6 +72,13 @@
                             >
                                 {{ $t('muwa-backup-repository.s3Connection.tabLabel') }}
                             </sw-tabs-item>
+                            <sw-tabs-item
+                                key="sshConnectionList"
+                                :active-tab="active"
+                                :route="{ name: 'muwa.backup.repository.index', params: { tab: 'sshConnectionList' } }"
+                            >
+                                {{ $t('muwa-backup-repository.sshConnection.tabLabel') }}
+                            </sw-tabs-item>
                         </template>
                     </sw-tabs>
                 {% endblock %}
@@ -73,6 +89,10 @@
 
                 <muwa-s3-connection-list
                     v-if="tab === 's3ConnectionList'"
+                />
+
+                <muwa-ssh-connection-list
+                    v-if="tab === 'sshConnectionList'"
                 />
 
                 <sw-entity-listing

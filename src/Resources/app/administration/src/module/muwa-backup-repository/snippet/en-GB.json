@@ -519,6 +519,53 @@
         "bytesUploaded": "Data volume",
         "message": "Message"
       }
+    },
+    "sshConnection": {
+      "tabLabel": "SSH connections",
+      "createButton": "Add connection",
+      "cardTitle": "SSH connection",
+      "keyCardTitle": "Authentication",
+      "nameLabel": "Name",
+      "hostLabel": "Host",
+      "portLabel": "Port",
+      "usernameLabel": "User",
+      "keySourceLabel": "Private key source",
+      "keySources": {
+        "encrypted": "Stored encrypted",
+        "env": "Environment variable",
+        "file": "File"
+      },
+      "keyValueLabels": {
+        "encrypted": "Private key",
+        "env": "Name of the environment variable",
+        "file": "Path to the file containing the private key"
+      },
+      "keyKeepPlaceholder": "Stored – leave empty to keep the stored key",
+      "keyStoredHint": "A private key is stored. It is never shown again; leave the field empty to keep it.",
+      "keySourceHelpText": "<b>Stored encrypted:</b> paste the private key (OpenSSH format, without passphrase); it is stored encrypted in the database.<br><b>Environment variable:</b> name of a variable starting with <code>MUWA_SSH_</code> that contains the key.<br><b>File:</b> path to a file inside <code>&lt;project dir&gt;/var/secrets/</code>.<br>The private key is never returned to the administration. It must be entered again when host, port, user or source change.",
+      "hostKeyCardTitle": "Host key",
+      "hostKeyNone": "No host key confirmed yet. Fetch and confirm the host key before testing the connection.",
+      "hostKeyConfirmed": "Confirmed host key: {fingerprint}",
+      "hostKeyScanButton": "Fetch host key",
+      "hostKeyModalTitle": "Confirm host key",
+      "hostKeyModalIntro": "The server offers the following host keys. Compare the fingerprints with the ones from your hosting provider and confirm only if they match.",
+      "hostKeyConfirmButton": "Confirm",
+      "hostKeyPending": "Host key confirmed – save the connection to store it.",
+      "hostKeyScanError": "Host key could not be fetched",
+      "hostKeyScanEmpty": "The server did not return a host key.",
+      "testButton": "Test connection",
+      "testSuccessTitle": "Connection successful",
+      "testSuccessMessage": "The SSH server can be reached and accepts the key.",
+      "testErrorTitle": "Connection failed",
+      "testMismatchMessage": "The host key of the server differs from the confirmed one. Possible attack or changed server – fetch and confirm the host key again only if you expect this.",
+      "saveButton": "Save",
+      "saveSuccess": "The SSH connection has been saved.",
+      "saveError": "The SSH connection could not be saved",
+      "deleteSuccess": "The SSH connection has been deleted.",
+      "deleteInUse": "The connection is still used by these backup configurations and cannot be deleted: {names}",
+      "emptyState": "No SSH connections available.",
+      "selectLabel": "SSH connection",
+      "selectPlaceholder": "Select a connection"
     }
   },
   "sw-privileges": {

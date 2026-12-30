@@ -519,6 +519,53 @@
         "bytesUploaded": "Datenmenge",
         "message": "Meldung"
       }
+    },
+    "sshConnection": {
+      "tabLabel": "SSH-Verbindungen",
+      "createButton": "Verbindung hinzufügen",
+      "cardTitle": "SSH-Verbindung",
+      "keyCardTitle": "Authentifizierung",
+      "nameLabel": "Name",
+      "hostLabel": "Host",
+      "portLabel": "Port",
+      "usernameLabel": "Benutzer",
+      "keySourceLabel": "Quelle des privaten Schlüssels",
+      "keySources": {
+        "encrypted": "Verschlüsselt gespeichert",
+        "env": "Umgebungsvariable",
+        "file": "Datei"
+      },
+      "keyValueLabels": {
+        "encrypted": "Privater Schlüssel",
+        "env": "Name der Umgebungsvariable",
+        "file": "Pfad zur Datei mit dem privaten Schlüssel"
+      },
+      "keyKeepPlaceholder": "Gespeichert – leer lassen, um den gespeicherten Schlüssel zu behalten",
+      "keyStoredHint": "Ein privater Schlüssel ist gespeichert. Er wird nie wieder angezeigt; Feld leer lassen, um ihn zu behalten.",
+      "keySourceHelpText": "<b>Verschlüsselt gespeichert:</b> privaten Schlüssel (OpenSSH-Format, ohne Passphrase) einfügen; er wird verschlüsselt in der Datenbank abgelegt.<br><b>Umgebungsvariable:</b> Name einer Variable, die mit <code>MUWA_SSH_</code> beginnt und den Schlüssel enthält.<br><b>Datei:</b> Pfad zu einer Datei unterhalb von <code>&lt;Projektverzeichnis&gt;/var/secrets/</code>.<br>Der private Schlüssel wird nie an die Administration zurückgegeben. Bei Änderung von Host, Port, Benutzer oder Quelle muss er erneut eingegeben werden.",
+      "hostKeyCardTitle": "Host-Key",
+      "hostKeyNone": "Noch kein Host-Key bestätigt. Host-Key abrufen und bestätigen, bevor die Verbindung geprüft wird.",
+      "hostKeyConfirmed": "Bestätigter Host-Key: {fingerprint}",
+      "hostKeyScanButton": "Host-Key abrufen",
+      "hostKeyModalTitle": "Host-Key bestätigen",
+      "hostKeyModalIntro": "Der Server bietet folgende Host-Keys an. Fingerprints mit denen des Hosting-Anbieters vergleichen und nur bei Übereinstimmung bestätigen.",
+      "hostKeyConfirmButton": "Bestätigen",
+      "hostKeyPending": "Host-Key bestätigt – Verbindung speichern, um ihn zu hinterlegen.",
+      "hostKeyScanError": "Host-Key konnte nicht abgerufen werden",
+      "hostKeyScanEmpty": "Der Server hat keinen Host-Key geliefert.",
+      "testButton": "Verbindung prüfen",
+      "testSuccessTitle": "Verbindung erfolgreich",
+      "testSuccessMessage": "Der SSH-Server ist erreichbar und akzeptiert den Schlüssel.",
+      "testErrorTitle": "Verbindung fehlgeschlagen",
+      "testMismatchMessage": "Der Host-Key des Servers weicht vom bestätigten ab. Möglicher Angriff oder geänderter Server – Host-Key nur neu abrufen und bestätigen, wenn das erwartet ist.",
+      "saveButton": "Speichern",
+      "saveSuccess": "Die SSH-Verbindung wurde gespeichert.",
+      "saveError": "Die SSH-Verbindung konnte nicht gespeichert werden",
+      "deleteSuccess": "Die SSH-Verbindung wurde gelöscht.",
+      "deleteInUse": "Die Verbindung wird noch von diesen Backup-Konfigurationen verwendet und kann nicht gelöscht werden: {names}",
+      "emptyState": "Keine SSH-Verbindungen vorhanden.",
+      "selectLabel": "SSH-Verbindung",
+      "selectPlaceholder": "Verbindung auswählen"
     }
   },
   "sw-privileges": {

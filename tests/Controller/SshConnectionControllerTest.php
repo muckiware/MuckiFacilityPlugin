@@ -214,6 +214,7 @@ KEY;
 
         $response = $this->controller->scanHostKey(new RequestDataBag(['host' => 'backup.example', 'port' => 2222]));
 
+        self::assertTrue($this->decode($response)['success']);
         $keys = $this->decode($response)['keys'];
         self::assertCount(1, $keys);
         self::assertSame(self::HOST_KEY, $keys[0]['line']);
