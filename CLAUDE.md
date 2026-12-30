@@ -20,12 +20,12 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 
 | | |
 |---|---|
-| Composer-Paket | `muckiware/facility-plugin`, Version `v0.13.0` |
+| Composer-Paket | `muckiware/facility-plugin`, Version `v0.15.0` |
 | Plugin-Klasse | `MuckiFacilityPlugin\MuckiFacilityPlugin` |
 | Shopware im Projekt | `shopware/core` **v6.7.14.0** (Arbeitsprojekt `sw67`; das Repo liegt ggf. in mehreren Shops) |
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
 | CI-Matrix | PHP 8.2, MySQL 8.0, Shopware v6.6.9.0 (`.github/workflows/main.yml`) |
-| Runtime-Deps | `muckiware/restic ^1.7`, `spatie/db-dumper ^3.7`, `gabrielelana/byte-units ^0.5`, `aws/aws-sdk-php ^3.369` |
+| Runtime-Deps | `muckiware/restic ^1.9`, `spatie/db-dumper ^3.7`, `gabrielelana/byte-units ^0.5`, `aws/aws-sdk-php ^3.369` |
 | Git-Stand | Branch `main` (tracked `origin/main`), letzter Commit `8077d42` |
 
 Es gibt **keine** Storefront-Integration (Controller/Templates/JS) — nur API-Routes, Admin-Modul
