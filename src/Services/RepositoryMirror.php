@@ -154,6 +154,20 @@ class RepositoryMirror
     }
 
     /**
+     * True for a repository without a local folder (SFTP/S3): mirroring is not possible. Never throws.
+     */
+    public function isRemoteRepository(string $backupRepositoryId): bool
+    {
+        try {
+            $repository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
+
+            return $repository !== null && !$repository->hasLocalRepositoryFolder();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * @return array{0: BackupRepositoryEntity, 1: S3ConnectionEntity}|null
      */
     protected function loadTarget(string $backupRepositoryId): ?array
@@ -162,6 +176,14 @@ class RepositoryMirror
             $repository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
             $connectionId = (string) $repository?->getMirrorS3ConnectionId();
             if ($repository === null || $connectionId === '') {
+                return null;
+            }
+            if (!$repository->hasLocalRepositoryFolder()) {
+                $this->logger->warning(
+                    'S3 mirror: only local repositories can be mirrored, mirror not started',
+                    PluginDefaults::DEFAULT_LOGGER_CONFIG
+                );
+
                 return null;
             }
             $connection = $this->s3ConnectionRepository->getById($connectionId);

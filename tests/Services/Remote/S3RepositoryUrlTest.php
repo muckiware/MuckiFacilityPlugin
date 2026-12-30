@@ -47,6 +47,7 @@ class S3RepositoryUrlTest extends TestCase
             'minio slash prefix' => ['minio', 'http://minio:9000/', null, '/', $minio],
             'minio slashed prefix' => ['minio', 'http://minio:9000', null, '/shop/', $minio . '/shop'],
             'minio nested prefix' => ['minio', 'http://minio:9000', null, 'a/b', $minio . '/a/b'],
+            'collapsed inner slashes' => ['minio', 'http://minio:9000', null, '//a///b//', $minio . '/a/b'],
             'ceph with region' => ['ceph', 'https://ceph.example.org', 'default', ' shop ', 's3:https://ceph.example.org/muwa-bucket/shop'],
         ];
     }

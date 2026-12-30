@@ -337,6 +337,10 @@ class Backup
             if($backupRepository === null || empty($backupRepository->getMirrorS3ConnectionId())) {
                 return;
             }
+            // SFTP/S3 repositories are never mirrored
+            if(!$backupRepository->hasLocalRepositoryFolder()) {
+                return;
+            }
             $this->messageBus->dispatch(new MirrorRepositoryMessage($backupRepositoryId, $checkId));
         } catch (\Throwable $e) {
             $this->logger->error(

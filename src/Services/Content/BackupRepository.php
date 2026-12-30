@@ -32,6 +32,7 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Core\BackupCommandTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Exception\UnresolvableRepositoryPasswordException;
 use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
@@ -288,6 +289,26 @@ class BackupRepository
     }
 
     /**
+     * Alle S3-Repositories ausser dem uebergebenen (Ueberlappungspruefung gegen Spiegelziele und andere Repositories).
+     *
+     * @return list<BackupRepositoryEntity>
+     */
+    public function findRemoteS3Configured(string $excludeRepositoryId): array
+    {
+        $criteria = new Criteria();
+        $criteria->addFilter(new EqualsFilter('locationType', RepositoryLocation::S3->value));
+
+        $result = [];
+        foreach ($this->backupRepository->search($criteria, Context::createDefaultContext()) as $repository) {
+            if ($repository instanceof BackupRepositoryEntity && $repository->getId() !== $excludeRepositoryId) {
+                $result[] = $repository;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * True, wenn fuer dieses Repository ein ausfuehrbares Pre-/Post-Backup-Kommando
      * konfiguriert ist. Bestimmt (zusaetzlich zu :backup) das erforderliche Recht
      * fuer den Backup-Start in BackupController (Security-Finding S-02).
@@ -306,6 +327,23 @@ class BackupRepository
             ->first();
 
         return $repository instanceof BackupRepositoryEntity && !$repository->isActive();
+    }
+
+    /**
+     * True for an existing repository without a local folder (SFTP, S3 or an unknown location). Those are never
+     * mirrored. Does not resolve the password.
+     */
+    public function isRemoteRepository(string $backupRepositoryId): bool
+    {
+        if (!Uuid::isValid($backupRepositoryId)) {
+            return false;
+        }
+
+        $repository = $this->backupRepository
+            ->search(new Criteria([$backupRepositoryId]), Context::createDefaultContext())
+            ->first();
+
+        return $repository instanceof BackupRepositoryEntity && !$repository->hasLocalRepositoryFolder();
     }
 
     public function hasBackupCommands(string $backupRepositoryId): bool
@@ -474,6 +512,10 @@ class BackupRepository
             'forgetMonthly' => $backupRepositoryInput->getForgetMonthly(),
             'forgetYearly' => $backupRepositoryInput->getForgetYearly(),
             'databaseConnectionId' => $backupRepositoryInput->getDatabaseConnectionId(),
+            'locationType' => $backupRepositoryInput->getLocation()->value,
+            'sshConnectionId' => $backupRepositoryInput->getSshConnectionId(),
+            's3ConnectionId' => $backupRepositoryInput->getS3ConnectionId(),
+            's3Bucket' => $backupRepositoryInput->getS3Bucket(),
         ];
     }
 

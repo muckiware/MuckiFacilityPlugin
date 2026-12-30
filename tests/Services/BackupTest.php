@@ -703,12 +703,14 @@ class BackupTest extends TestCase
         ?string $mirrorConnectionId,
         MessageBusInterface $bus,
         array &$sequence,
-        ?\Throwable $snapshotsError = null
+        ?\Throwable $snapshotsError = null,
+        string $locationType = 'local'
     ): BackupService
     {
         $repositoryId = 'repo-id';
         $entity = new BackupRepositoryEntity();
         $entity->setId($repositoryId);
+        $entity->setLocationType($locationType);
         $entity->setMirrorS3ConnectionId($mirrorConnectionId);
         $backupRepository = $this->createMock(BackupRepository::class);
         $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
@@ -771,6 +773,28 @@ class BackupTest extends TestCase
         $this->createMirrorBackupService('conn-id', $bus, $sequence)->createBackup($this->createMirrorSettings(), false);
 
         static::assertSame(['snapshots', 'stats', 'mirror'], $sequence);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function externalLocations(): array
+    {
+        return ['sftp' => ['sftp'], 's3' => ['s3']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('externalLocations')]
+    public function testNoMirrorMessageForExternalRepository(string $locationType): void
+    {
+        $sequence = [];
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(static::never())->method('dispatch');
+
+        // even a stale mirror target (set before the repository became external) must not be queued
+        $this->createMirrorBackupService('conn-id', $bus, $sequence, null, $locationType)
+            ->createBackup($this->createMirrorSettings(), false);
+
+        static::assertSame(['snapshots', 'stats'], $sequence);
     }
 
     public function testNoMirrorMessageWithoutConnection(): void

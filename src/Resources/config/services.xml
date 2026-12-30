@@ -54,6 +54,7 @@
         <service id="MuckiFacilityPlugin\Controller\InitBackupRepositoryController" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\DatabaseConnectionRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>
@@ -324,6 +325,11 @@
         <service id="MuckiFacilityPlugin\Services\Mirror\MirrorTargetValidator">
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\S3ConnectionRepository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator">
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\SshConnectionRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\S3ConnectionRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Mirror\MirrorTargetValidator"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\Mirror\MirrorPlanner"/>
         <service id="MuckiFacilityPlugin\Services\Mirror\LocalRepositoryScanner"/>

@@ -13,6 +13,10 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Core\RepositoryLocationInput;
+use MuckiFacilityPlugin\Exception\InvalidRepositoryLocationException;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Services\Content\BackupRepository as BackupRepositoryService;
 use MuckiFacilityPlugin\Services\Content\DatabaseConnectionRepository;
@@ -28,7 +32,8 @@ class InitBackupRepositoryController extends AbstractController
      */
     public function __construct(
         protected BackupRepositoryService $backupRepositoryService,
-        protected DatabaseConnectionRepository $databaseConnectionRepository
+        protected DatabaseConnectionRepository $databaseConnectionRepository,
+        protected RepositoryLocationValidator $repositoryLocationValidator
     )
     {}
 
@@ -55,7 +60,16 @@ class InitBackupRepositoryController extends AbstractController
     )]
     public function initRepository(RequestDataBag $requestDataBag, Context $context): JsonResponse
     {
-        $this->assertValidInput($requestDataBag);
+        try {
+            $location = $this->repositoryLocationValidator->validate(
+                (string) $requestDataBag->get('id'),
+                $requestDataBag->all()
+            );
+        } catch (InvalidRepositoryLocationException $exception) {
+            return $this->locationError($exception);
+        }
+
+        $this->assertValidInput($requestDataBag, $location);
 
         // Pre-/Post-Backup-Kommandos werden beim Anlegen validiert und verlangen das
         // eigene Hochrisiko-Recht (Security-Finding S-02). Ohne konfiguriertes Kommando
@@ -74,7 +88,7 @@ class InitBackupRepositoryController extends AbstractController
             ), JsonResponse::HTTP_FORBIDDEN);
         }
 
-        $repositoryInitInputs = $this->createRepositoryInitInputs($requestDataBag);
+        $repositoryInitInputs = $this->createRepositoryInitInputs($requestDataBag, $location);
 
         $storedPassword = $this->backupRepositoryService->prepareStoredPassword(
             $repositoryInitInputs->getRepositoryPassword(),
@@ -103,8 +117,12 @@ class InitBackupRepositoryController extends AbstractController
     /**
      * @throws \Exception
      */
-    protected function assertValidInput(RequestDataBag $requestDataBag): void
+    protected function assertValidInput(RequestDataBag $requestDataBag, ?RepositoryLocationInput $location = null): void
     {
+        // SFTP/S3: the path lives on another host and was checked by the location validator; the restore path
+        // stays local and keeps its rules.
+        $isLocal = $location === null || $location->location === RepositoryLocation::LOCAL;
+
         if(!Uuid::isValid((string) $requestDataBag->get('id'))) {
             throw new \Exception('Missing or invalid backup repository id');
         }
@@ -113,11 +131,11 @@ class InitBackupRepositoryController extends AbstractController
             throw new \Exception('Name must not be empty');
         }
 
-        if(trim((string) $requestDataBag->get('repositoryPath')) === '') {
+        if($isLocal && trim((string) $requestDataBag->get('repositoryPath')) === '') {
             throw new \Exception('Repository path must not be empty');
         }
 
-        if(!$this->checkInputPaths($requestDataBag)) {
+        if($isLocal && !$this->checkInputPaths($requestDataBag)) {
             throw new \Exception('Repository path and restore path must be different');
         }
 
@@ -168,7 +186,10 @@ class InitBackupRepositoryController extends AbstractController
      * Getter auf ein nicht gesetztes Feld waere ein \Error. Deshalb werden hier alle Felder
      * belegt, die in den Datensatz wandern.
      */
-    public function createRepositoryInitInputs(RequestDataBag $requestDataBag): BackupRepositorySettings
+    public function createRepositoryInitInputs(
+        RequestDataBag $requestDataBag,
+        ?RepositoryLocationInput $location = null
+    ): BackupRepositorySettings
     {
         $repositoryInitInputs = new BackupRepositorySettings();
 
@@ -177,6 +198,15 @@ class InitBackupRepositoryController extends AbstractController
         $repositoryInitInputs->setName((string) $requestDataBag->get('name'));
         $repositoryInitInputs->setBackupType((string) $requestDataBag->get('type', ''));
         $repositoryInitInputs->setRepositoryPath((string) $requestDataBag->get('repositoryPath'));
+        if($location !== null) {
+            if($location->repositoryPath !== null) {
+                $repositoryInitInputs->setRepositoryPath($location->repositoryPath);
+            }
+            $repositoryInitInputs->setLocation($location->location);
+            $repositoryInitInputs->setSshConnectionId($location->sshConnectionId);
+            $repositoryInitInputs->setS3ConnectionId($location->s3ConnectionId);
+            $repositoryInitInputs->setS3Bucket($location->s3Bucket);
+        }
         $repositoryInitInputs->setRepositoryPassword((string) $requestDataBag->get('repositoryPassword'));
         $repositoryInitInputs->setRestorePath((string) $requestDataBag->get('restorePath', ''));
         $repositoryInitInputs->setForgetDaily((int) $requestDataBag->get('forgetDaily', 0));
@@ -207,6 +237,20 @@ class InitBackupRepositoryController extends AbstractController
         }
 
         return $repositoryInitInputs;
+    }
+
+    protected function locationError(InvalidRepositoryLocationException $exception): JsonResponse
+    {
+        $overlap = $exception->getOverlappingRepositoryName();
+        $error = array(
+            'code' => $overlap === null ? 'MUWA_INVALID_REPOSITORY_LOCATION' : 'MUWA_REMOTE_TARGET_OVERLAP',
+            'detail' => $exception->getMessage(),
+        );
+        if($overlap !== null) {
+            $error['meta'] = array('repositoryName' => $overlap);
+        }
+
+        return new JsonResponse(array('errors' => array($error)), JsonResponse::HTTP_BAD_REQUEST);
     }
 
     /**

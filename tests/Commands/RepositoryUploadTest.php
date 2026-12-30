@@ -97,6 +97,19 @@ class RepositoryUploadTest extends TestCase
         $this->tester($mirror)->execute(['backupRepositoryId' => self::REPOSITORY_ID]);
     }
 
+    public function testExternalRepositoryExitsOneWithoutMirroring(): void
+    {
+        $mirror = $this->createMock(RepositoryMirror::class);
+        $mirror->method('isRemoteRepository')->with(self::REPOSITORY_ID)->willReturn(true);
+        $mirror->expects($this->never())->method('mirror');
+
+        $tester = $this->tester($mirror);
+        $exit = $tester->execute(['backupRepositoryId' => self::REPOSITORY_ID]);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Spiegelung ist nur fuer lokale Repositories moeglich', $tester->getDisplay());
+    }
+
     public function testNullResultExitsOne(): void
     {
         $mirror = $this->createMock(RepositoryMirror::class);

@@ -38,11 +38,14 @@ class S3RepositoryUrl
     }
 
     /**
-     * Prefix without leading and trailing slashes; '' is the bucket root.
+     * The one normalized form of an S3 prefix, shared by the repository URL and the overlap checks: no leading or
+     * trailing slash, repeated slashes collapsed; '' is the bucket root.
      */
     public static function normalizePrefix(string $prefix): string
     {
-        return trim(trim($prefix), '/');
+        $segments = array_filter(explode('/', trim($prefix)), static fn (string $segment): bool => $segment !== '');
+
+        return implode('/', $segments);
     }
 
     /**
