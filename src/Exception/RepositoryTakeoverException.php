@@ -23,6 +23,8 @@ class RepositoryTakeoverException extends \RuntimeException
     public const ACCESS_FAILED = 'MUWA_TAKEOVER_ACCESS_FAILED';
     public const SAVE_FAILED = 'MUWA_TAKEOVER_SAVE_FAILED';
     public const IMPORT_FAILED = 'MUWA_TAKEOVER_IMPORT_FAILED';
+    /** S3 target overlaps with another repository or mirror target, meta "repositoryName" */
+    public const TARGET_OVERLAP = 'MUWA_TAKEOVER_TARGET_OVERLAP';
 
     /**
      * @param array<string, string> $meta

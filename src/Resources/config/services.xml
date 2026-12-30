@@ -538,6 +538,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="messenger.default_bus"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator"/>
         </service>
 
         <service id="MuckiFacilityPlugin\Services\BackupPathSuggestions" public="true">

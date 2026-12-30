@@ -89,6 +89,7 @@
             <file>tests/Services/Remote/S3RepositoryUrlTest.php</file>
             <file>tests/Services/RestoreSnapshotTest.php</file>
             <file>tests/Services/Content/BackupRepositoryInitTest.php</file>
+            <file>tests/Services/Content/BackupRepositoryFindByLocationTest.php</file>
             <file>tests/Services/Content/S3ConnectionRepositoryTest.php</file>
             <file>tests/Services/Mirror/S3ClientFactoryTest.php</file>
             <file>tests/Services/Mirror/ErrorSanitizerTest.php</file>

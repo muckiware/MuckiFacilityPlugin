@@ -29,6 +29,7 @@ use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 use MuckiFacilityPlugin\Services\ManageRepository;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
 use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
 use MuckiFacilityPlugin\tests\Services\Remote\Support\RecordingBackup;
@@ -325,6 +326,43 @@ class ManageRepositoryTest extends TestCase
         static::assertSame(RepositoryLocationTypes::LOCAL, $backup->calls[0]['type']);
         static::assertSame([['restic', 'unlock']], array_column($unlock->calls, 'args'));
         static::assertSame([$passwordAndRepo], array_column($unlock->calls, 'env'));
+    }
+
+    public function testReadSnapshotsWithRemoteTargetRunsAgainstTheSftpLocation(): void
+    {
+        $clients = [];
+        $service = $this->service(
+            null,
+            null,
+            null,
+            $this->createLocationConfigurator(self::sshConnection()),
+            static function () use (&$clients): Manage {
+                return $clients[] = new RecordingManage();
+            }
+        );
+
+        $service->readSnapshots('/srv/restic', 'pw', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
+
+        static::assertCount(1, $clients);
+        static::assertSame(RepositoryLocationTypes::SFTP, $clients[0]->calls[0]['type']);
+        static::assertContains('snapshots', $clients[0]->calls[0]['args']);
+        static::assertContains('--no-lock', $clients[0]->calls[0]['args']);
+        static::assertSame([], $this->credentialFiles());
+    }
+
+    public function testReadSnapshotsRemoteFailureIsSanitized(): void
+    {
+        $manage = $this->createMock(Manage::class);
+        $manage->method('getSnapshots')->willThrowException(new \RuntimeException('ssh failed with key pw'));
+
+        try {
+            $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()))
+                ->readSnapshots('/srv/restic', 'pw', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
+            static::fail('expected exception');
+        } catch (\MuckiFacilityPlugin\Exception\RemoteLocationException $e) {
+            static::assertStringNotContainsString('pw', str_replace('ssh failed with key', '', $e->getMessage()));
+            static::assertNull($e->getPrevious());
+        }
     }
 
     public function testUnlockClientMatchesTheLocation(): void

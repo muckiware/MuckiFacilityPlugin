@@ -25,6 +25,7 @@ use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 use MuckiRestic\Library\Backup;
 use MuckiRestic\Core\RepositoryLocationTypes;
 use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
+use MuckiFacilityPlugin\Services\Remote\S3RepositoryUrl;
 use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Exception\InvalidConfigurationException;
 
@@ -132,6 +133,56 @@ class BackupRepository
         $backupRepository = $this->backupRepository->search($criteria, Context::createDefaultContext())->first();
 
         return $backupRepository;
+    }
+
+    /**
+     * Sucht ein Repository am selben Ort: Typ + Verbindung + Bucket + normalisierter Pfad (Schraegstriche am Rand
+     * und doppelte Schraegstriche zaehlen nicht). Fuer LOCAL gilt weiter getBackupRepositoryByPath().
+     * Loest das Passwort bewusst nicht auf.
+     */
+    public function findByLocation(
+        RepositoryLocation $location,
+        ?string $sshConnectionId,
+        ?string $s3ConnectionId,
+        ?string $s3Bucket,
+        string $path
+    ): ?BackupRepositoryEntity
+    {
+        $criteria = new Criteria();
+        $criteria->addFilter(new EqualsFilter('locationType', $location->value));
+        if ($location === RepositoryLocation::SFTP) {
+            $criteria->addFilter(new EqualsFilter('sshConnectionId', $sshConnectionId));
+        }
+        if ($location === RepositoryLocation::S3) {
+            $criteria->addFilter(new EqualsFilter('s3ConnectionId', $s3ConnectionId));
+            $criteria->addFilter(new EqualsFilter('s3Bucket', $s3Bucket));
+        }
+
+        $wanted = self::normalizeLocationPath($location, $path);
+        foreach ($this->backupRepository->search($criteria, Context::createDefaultContext()) as $repository) {
+            if (
+                $repository instanceof BackupRepositoryEntity
+                && self::normalizeLocationPath($location, $repository->getRepositoryPath()) === $wanted
+            ) {
+                return $repository;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Same form for stored and entered paths: S3 prefix without leading/trailing/double slashes (with one leading
+     * slash again), SFTP path without trailing slash.
+     */
+    public static function normalizeLocationPath(RepositoryLocation $location, string $path): string
+    {
+        if ($location === RepositoryLocation::S3) {
+            return '/' . S3RepositoryUrl::normalizePrefix($path);
+        }
+        $path = trim($path);
+
+        return $path === '/' ? $path : rtrim($path, '/');
     }
 
     /**

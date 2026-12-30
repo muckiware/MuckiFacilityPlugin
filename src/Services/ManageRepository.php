@@ -28,6 +28,8 @@ use MuckiRestic\Library\Configuration;
 use MuckiRestic\Library\Manage;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
 use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 use MuckiFacilityPlugin\Events\AfterRepositoryCleanedUpEvent;
 use MuckiFacilityPlugin\Events\AfterSnapshotDeletedEvent;
@@ -235,29 +237,26 @@ class ManageRepository
     }
 
     /**
-     * Reads the snapshot list of a repository without taking a lock.
+     * Reads the snapshot list of a not yet stored repository (takeover) at its location without taking a lock.
+     * Without $remote the repository is a local folder.
      *
      * @return array<int, mixed>
-     * @throws \RuntimeException when the output is not a JSON list; process failures are passed through
+     * @throws \RuntimeException when the output is not a JSON list; local process failures are passed through,
+     *         failures of remote repositories arrive as RemoteLocationException with a sanitized message
      */
-    public function readSnapshots(string $repositoryPath, string $repositoryPassword): array
+    public function readSnapshots(string $repositoryPath, string $repositoryPassword, ?RemoteTarget $remote = null): array
     {
-        $manageClient = $this->createManageClient();
-        if($this->pluginSettings->hasOwnResticBinaryPath()) {
-            $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
-        }
-        $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-        $manageClient->setNoLock(true);
-        $manageClient->setJsonOutput(true);
-        $manageClient->setRepositoryPath($repositoryPath);
-        $manageClient->setRepositoryPassword($repositoryPassword);
-
-        $snapshots = json_decode($manageClient->getSnapshots()->getOutput() ?? '', true);
-        if (!is_array($snapshots) || !array_is_list($snapshots)) {
-            throw new \RuntimeException('restic snapshots returned no valid JSON list');
+        $settings = new BackupRepositorySettings();
+        $settings->setRepositoryPath($repositoryPath);
+        $settings->setRepositoryPassword($repositoryPassword);
+        if ($remote !== null) {
+            $settings->setLocation($remote->location);
+            $settings->setSshConnectionId($remote->sshConnectionId);
+            $settings->setS3ConnectionId($remote->s3ConnectionId);
+            $settings->setS3Bucket($remote->s3Bucket);
         }
 
-        return $snapshots;
+        return $this->readSnapshotList($settings);
     }
 
     /**
@@ -269,6 +268,15 @@ class ManageRepository
      */
     public function readRepositorySnapshots(BackupRepositoryEntity $backupRepository): array
     {
+        return $this->readSnapshotList($backupRepository);
+    }
+
+    /**
+     * @return array<int, mixed>
+     * @throws \RuntimeException
+     */
+    protected function readSnapshotList(BackupRepositorySettings|BackupRepositoryEntity $repository): array
+    {
         $manageClient = $this->createManageClient();
         if($this->pluginSettings->hasOwnResticBinaryPath()) {
             $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
@@ -276,11 +284,11 @@ class ManageRepository
         $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
         $manageClient->setNoLock(true);
         $manageClient->setJsonOutput(true);
-        $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
+        $manageClient->setRepositoryPassword($repository->getRepositoryPassword());
 
         $result = $this->locationConfigurator->run(
             $manageClient,
-            $backupRepository,
+            $repository,
             static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->getSnapshots($type)
         );
         $snapshots = json_decode($result->getOutput() ?? '', true);

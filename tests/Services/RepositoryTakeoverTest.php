@@ -27,7 +27,13 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Core\Defaults;
 use MuckiFacilityPlugin\Core\DumpPathRejection;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Core\RepositoryLocationInput;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
+use MuckiFacilityPlugin\Exception\InvalidRepositoryLocationException;
+use MuckiFacilityPlugin\Exception\RemoteLocationException;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator;
 use MuckiFacilityPlugin\Exception\RepositoryTakeoverException;
 use MuckiFacilityPlugin\MessageQueue\Message\TakeoverRepositoryCheckMessage;
 use MuckiFacilityPlugin\Services\Content\BackupFileSnapshotsRepository;
@@ -55,6 +61,8 @@ class RepositoryTakeoverTest extends TestCase
     private ManageRepository $manageRepository;
     /** @var MessageBusInterface&MockObject */
     private MessageBusInterface $messageBus;
+    /** @var RepositoryLocationValidator&MockObject */
+    private RepositoryLocationValidator $locationValidator;
     private RepositoryTakeover $takeover;
 
     protected function setUp(): void
@@ -71,6 +79,7 @@ class RepositoryTakeoverTest extends TestCase
         $this->snapshotsRepository = $this->createMock(BackupFileSnapshotsRepository::class);
         $this->manageRepository = $this->createMock(ManageRepository::class);
         $this->messageBus = $this->createMock(MessageBusInterface::class);
+        $this->locationValidator = $this->createMock(RepositoryLocationValidator::class);
 
         $this->takeover = new RepositoryTakeover(
             $this->createMock(LoggerInterface::class),
@@ -89,7 +98,8 @@ class RepositoryTakeoverTest extends TestCase
                 $kernel,
                 new Helper(),
                 $this->createMock(LoggerInterface::class)
-            )
+            ),
+            $this->locationValidator
         );
     }
 
@@ -416,6 +426,162 @@ class RepositoryTakeoverTest extends TestCase
         $this->backupRepository->expects(static::never())->method('removeBackupRepository');
 
         static::assertSame(0, $this->takeover->takeover(Uuid::randomHex(), $this->repoPath, 'pw', $this->restorePath));
+    }
+
+    private const SSH_ID = '0190a1b2c3d4e5f60718293a4b5c6d7e';
+    private const S3_ID = '0190a1b2c3d4e5f60718293a4b5c6d7f';
+
+    public function testSftpTakeoverReadsSnapshotsWithRemoteAndChecksNoLocalFolder(): void
+    {
+        $id = Uuid::randomHex();
+        $remote = new RemoteTarget(RepositoryLocation::SFTP, self::SSH_ID);
+        $this->locationValidator->expects(static::once())->method('validate')
+            ->with($id, static::callback(static fn (array $input): bool => $input['locationType'] === 'sftp'
+                && $input['sshConnectionId'] === self::SSH_ID && $input['repositoryPath'] === '/srv/offsite/shop/'))
+            ->willReturn(new RepositoryLocationInput(RepositoryLocation::SFTP, self::SSH_ID, null, null, '/srv/offsite/shop/'));
+        $this->manageRepository->expects(static::once())->method('readSnapshots')
+            ->with('/srv/offsite/shop', 'pw', $remote)->willReturn([['id' => 'a']]);
+        /** @var BackupRepositorySettings|null $captured */
+        $captured = null;
+        $this->backupRepository->expects(static::once())->method('createBackupRepository')
+            ->willReturnCallback(static function (BackupRepositorySettings $settings) use (&$captured): void {
+                $captured = $settings;
+            });
+        $this->snapshotsRepository->method('createNewSnapshots')->willReturn(1);
+        $this->expectDispatch($id);
+
+        $count = $this->takeover->takeover($id, '/srv/offsite/shop/', 'pw', $this->restorePath, $remote);
+
+        static::assertSame(1, $count);
+        static::assertInstanceOf(BackupRepositorySettings::class, $captured);
+        static::assertSame(RepositoryLocation::SFTP, $captured->getLocation());
+        static::assertSame(self::SSH_ID, $captured->getSshConnectionId());
+        static::assertNull($captured->getS3ConnectionId());
+        static::assertSame('/srv/offsite/shop', $captured->getRepositoryPath());
+        static::assertSame('shop', $captured->getName());
+        static::assertFalse($captured->isActive());
+    }
+
+    public function testS3TakeoverUsesBucketAsNameForEmptyPrefix(): void
+    {
+        $id = Uuid::randomHex();
+        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'my-bucket');
+        $this->locationValidator->method('validate')
+            ->willReturn(new RepositoryLocationInput(RepositoryLocation::S3, null, self::S3_ID, 'my-bucket', '/'));
+        $this->manageRepository->expects(static::once())->method('readSnapshots')
+            ->with('/', 'pw', $remote)->willReturn([]);
+        /** @var BackupRepositorySettings|null $captured */
+        $captured = null;
+        $this->backupRepository->method('createBackupRepository')
+            ->willReturnCallback(static function (BackupRepositorySettings $settings) use (&$captured): void {
+                $captured = $settings;
+            });
+        $this->snapshotsRepository->method('createNewSnapshots')->willReturn(0);
+        $this->messageBus->method('dispatch')->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
+
+        $this->takeover->takeover($id, '//', 'pw', $this->restorePath, $remote);
+
+        static::assertInstanceOf(BackupRepositorySettings::class, $captured);
+        static::assertSame('my-bucket', $captured->getName());
+        static::assertSame('my-bucket', $captured->getS3Bucket());
+        static::assertSame(RepositoryLocation::S3, $captured->getLocation());
+        static::assertSame(self::S3_ID, $captured->getS3ConnectionId());
+    }
+
+    public function testDuplicateRemoteTargetIsRejectedBeforeAnyRemoteAccess(): void
+    {
+        $remote = new RemoteTarget(RepositoryLocation::SFTP, self::SSH_ID);
+        $this->backupRepository->expects(static::once())->method('findByLocation')
+            ->with(RepositoryLocation::SFTP, self::SSH_ID, null, null, '/srv/offsite/shop')
+            ->willReturn(new BackupRepositoryEntity());
+        $this->manageRepository->expects(static::never())->method('readSnapshots');
+        $this->backupRepository->expects(static::never())->method('createBackupRepository');
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), '/srv/offsite/shop/', 'pw', $this->restorePath, $remote);
+            static::fail('expected duplicate');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::DUPLICATE, $e->getErrorCode());
+            static::assertSame('shop', $e->getMeta()['name']);
+        }
+    }
+
+    public function testDuplicateS3TargetIsRejectedBeforeTheOverlapCheck(): void
+    {
+        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'b');
+        $this->backupRepository->expects(static::once())->method('findByLocation')
+            ->with(RepositoryLocation::S3, null, self::S3_ID, 'b', '/team/shop')
+            ->willReturn(new BackupRepositoryEntity());
+        $this->locationValidator->expects(static::never())->method('validate');
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), 'team//shop/', 'pw', $this->restorePath, $remote);
+            static::fail('expected duplicate');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::DUPLICATE, $e->getErrorCode());
+        }
+    }
+
+    public function testS3OverlapIsReportedWithRepositoryName(): void
+    {
+        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'b');
+        $this->locationValidator->method('validate')
+            ->willThrowException(new InvalidRepositoryLocationException('overlap', 'Other repo'));
+        $this->manageRepository->expects(static::never())->method('readSnapshots');
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), 'team', 'pw', $this->restorePath, $remote);
+            static::fail('expected overlap');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::TARGET_OVERLAP, $e->getErrorCode());
+            static::assertSame('Other repo', $e->getMeta()['repositoryName']);
+        }
+    }
+
+    public function testInvalidLocationIsInvalidInput(): void
+    {
+        $remote = new RemoteTarget(RepositoryLocation::SFTP, 'nope');
+        $this->locationValidator->method('validate')
+            ->willThrowException(new InvalidRepositoryLocationException('Unknown SSH connection'));
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), '/srv/x', 'pw', $this->restorePath, $remote);
+            static::fail('expected invalid input');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::INVALID_INPUT, $e->getErrorCode());
+            static::assertSame('Unknown SSH connection', $e->getMessage());
+        }
+    }
+
+    public function testRemoteAccessFailureCarriesSanitizedResticTextInDetail(): void
+    {
+        $remote = new RemoteTarget(RepositoryLocation::SFTP, self::SSH_ID);
+        $this->locationValidator->method('validate')
+            ->willReturn(new RepositoryLocationInput(RepositoryLocation::SFTP, self::SSH_ID, null, null, '/srv/x'));
+        $this->manageRepository->method('readSnapshots')->willThrowException(
+            new RemoteLocationException('restic failed with exit code 1: Fatal: unable to open config file: Stat: sftp: "no such file"')
+        );
+        $this->backupRepository->expects(static::never())->method('createBackupRepository');
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), '/srv/x', 'pw', $this->restorePath, $remote);
+            static::fail('expected access failure');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::ACCESS_FAILED, $e->getErrorCode());
+            static::assertStringContainsString('unable to open config file', $e->getMeta()['detail']);
+        }
+    }
+
+    public function testLocalRemoteTargetBehavesLikeLocal(): void
+    {
+        $this->locationValidator->expects(static::never())->method('validate');
+        $this->manageRepository->expects(static::once())->method('readSnapshots')
+            ->with($this->repoPath, 'pw', null)->willReturn([]);
+        $this->backupRepository->method('createBackupRepository');
+        $this->snapshotsRepository->method('createNewSnapshots')->willReturn(0);
+        $this->messageBus->method('dispatch')->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
+
+        $this->takeover->takeover(Uuid::randomHex(), $this->repoPath, 'pw', $this->restorePath, new RemoteTarget(RepositoryLocation::LOCAL));
     }
 
     private function takeoverAndCapture(int $imported = 1): BackupRepositorySettings

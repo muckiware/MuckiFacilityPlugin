@@ -18,13 +18,17 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocationInput;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
+use MuckiFacilityPlugin\Exception\InvalidRepositoryLocationException;
 use MuckiFacilityPlugin\Exception\InvalidBrowsePathException;
 use MuckiFacilityPlugin\Exception\RepositoryTakeoverException;
 use MuckiFacilityPlugin\MessageQueue\Message\TakeoverRepositoryCheckMessage;
 use MuckiFacilityPlugin\Services\Content\BackupFileSnapshotsRepository;
 use MuckiFacilityPlugin\Services\Content\BackupRepository;
 use MuckiFacilityPlugin\Services\Helper as PluginHelper;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator;
 
 /**
  * Adopts an existing restic repository: no init, unlock, prune, forget or backup is run.
@@ -48,11 +52,14 @@ class RepositoryTakeover
         protected DirectoryBrowser $directoryBrowser,
         protected PluginHelper $pluginHelper,
         protected MessageBusInterface $messageBus,
-        protected SettingsInterface $settings
+        protected SettingsInterface $settings,
+        protected RepositoryLocationValidator $locationValidator
     )
     {}
 
     /**
+     * Without $remote (or with LOCATION local) the repository is a local folder, as before.
+     *
      * @return int number of imported snapshots
      * @throws RepositoryTakeoverException
      */
@@ -60,15 +67,17 @@ class RepositoryTakeover
         string $backupRepositoryId,
         string $repositoryPath,
         string $repositoryPassword,
-        string $restorePath
+        string $restorePath,
+        ?RemoteTarget $remote = null
     ): int
     {
+        if ($remote !== null && $remote->isRemote()) {
+            return $this->takeoverRemote($backupRepositoryId, $repositoryPath, $repositoryPassword, $restorePath, $remote);
+        }
+
         $path = $this->validateInput($backupRepositoryId, $repositoryPath, $repositoryPassword);
         $restorePath = $this->validateRestorePath($restorePath, $path);
-        $name = basename($path);
-        if ($name === '') {
-            $name = self::FALLBACK_NAME;
-        }
+        $name = $this->createName($path, '');
 
         $this->assertUsableRepositoryFolder($path);
         $this->assertNotYetManaged($path, $name, $backupRepositoryId);
@@ -76,13 +85,133 @@ class RepositoryTakeover
         $snapshots = $this->readSnapshots($path, $repositoryPassword);
 
         $settings = $this->createSettings($backupRepositoryId, $name, $path, $repositoryPassword, $snapshots);
+
+        return $this->finish($settings, $restorePath, $storedPassword, $snapshots);
+    }
+
+    /**
+     * SFTP/S3: no local folder checks. The location (connections, host key, bucket, overlap) is checked by the
+     * same validator as the init of a new repository, the access by `restic snapshots --no-lock`.
+     *
+     * @throws RepositoryTakeoverException
+     */
+    protected function takeoverRemote(
+        string $backupRepositoryId,
+        string $repositoryPath,
+        string $repositoryPassword,
+        string $restorePath,
+        RemoteTarget $remote
+    ): int
+    {
+        $this->validateIdAndPassword($backupRepositoryId, $repositoryPassword);
+        $entered = BackupRepository::normalizeLocationPath($remote->location, $repositoryPath);
+        $restorePath = $this->validateRestorePath($restorePath, null);
+        $this->assertNotYetManagedAt($remote, $entered, $backupRepositoryId);
+
+        $location = $this->validateLocation($backupRepositoryId, $repositoryPath, $remote);
+        $path = BackupRepository::normalizeLocationPath($remote->location, (string) $location->repositoryPath);
+        if (mb_strlen($path) > self::MAX_PATH_LENGTH) {
+            throw new RepositoryTakeoverException(
+                RepositoryTakeoverException::INVALID_INPUT,
+                'Repository path must not be longer than ' . self::MAX_PATH_LENGTH . ' characters'
+            );
+        }
+        $name = $this->createName($path, (string) $remote->s3Bucket);
+        $storedPassword = $this->prepareStoredPassword($repositoryPassword);
+        $snapshots = $this->readSnapshots($path, $repositoryPassword, $remote);
+
+        $settings = $this->createSettings($backupRepositoryId, $name, $path, $repositoryPassword, $snapshots);
+        $settings->setLocation($remote->location);
+        $settings->setSshConnectionId($location->sshConnectionId);
+        $settings->setS3ConnectionId($location->s3ConnectionId);
+        $settings->setS3Bucket($location->s3Bucket);
+
+        return $this->finish($settings, $restorePath, $storedPassword, $snapshots);
+    }
+
+    /**
+     * @param array<int, mixed> $snapshots
+     * @throws RepositoryTakeoverException
+     */
+    protected function finish(BackupRepositorySettings $settings, string $restorePath, string $storedPassword, array $snapshots): int
+    {
         $settings->setRestorePath($restorePath);
         $this->saveRepository($settings, $storedPassword);
 
+        $backupRepositoryId = $settings->getBackupRepositoryId();
         $imported = $this->importSnapshots($backupRepositoryId, $snapshots);
         $this->dispatchCheck($backupRepositoryId);
 
         return $imported;
+    }
+
+    /**
+     * Name of the record: last path segment, for an S3 repository in the bucket root the bucket.
+     */
+    protected function createName(string $path, string $bucket): string
+    {
+        $name = basename($path);
+        if ($name === '') {
+            $name = $bucket !== '' ? $bucket : self::FALLBACK_NAME;
+        }
+
+        return $name;
+    }
+
+    /**
+     * @throws RepositoryTakeoverException
+     */
+    protected function validateLocation(string $backupRepositoryId, string $repositoryPath, RemoteTarget $remote): RepositoryLocationInput
+    {
+        try {
+            return $this->locationValidator->validate($backupRepositoryId, [
+                'locationType' => $remote->location->value,
+                'sshConnectionId' => $remote->sshConnectionId,
+                's3ConnectionId' => $remote->s3ConnectionId,
+                's3Bucket' => $remote->s3Bucket,
+                'repositoryPath' => $repositoryPath,
+            ]);
+        } catch (InvalidRepositoryLocationException $e) {
+            $overlap = $e->getOverlappingRepositoryName();
+            if ($overlap !== null) {
+                throw new RepositoryTakeoverException(
+                    RepositoryTakeoverException::TARGET_OVERLAP,
+                    $e->getMessage(),
+                    ['repositoryName' => $overlap],
+                    $e
+                );
+            }
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $e->getMessage(), [], $e);
+        }
+    }
+
+    /**
+     * Same location (type + connection + bucket + normalized path) already managed. Checked before the validator,
+     * whose overlap check would otherwise report the same repository as an overlap.
+     *
+     * @throws RepositoryTakeoverException
+     */
+    protected function assertNotYetManagedAt(RemoteTarget $remote, string $path, string $backupRepositoryId): void
+    {
+        $name = $this->createName($path, (string) $remote->s3Bucket);
+        try {
+            $existing = $this->backupRepository->findByLocation(
+                $remote->location,
+                $remote->sshConnectionId,
+                $remote->s3ConnectionId,
+                $remote->s3Bucket,
+                $path
+            );
+        } catch (\Throwable $e) {
+            $this->throwSaveFailed($backupRepositoryId, $e);
+        }
+        if ($existing !== null) {
+            throw new RepositoryTakeoverException(
+                RepositoryTakeoverException::DUPLICATE,
+                'This repository is already managed',
+                ['name' => $name]
+            );
+        }
     }
 
     /**
@@ -96,9 +225,7 @@ class RepositoryTakeover
         if (trim($repositoryPath) === '') {
             throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, 'Repository path must not be empty');
         }
-        if (trim($repositoryPassword) === '') {
-            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, 'Repository password must not be empty');
-        }
+        $this->validateIdAndPassword($backupRepositoryId, $repositoryPassword);
 
         try {
             $path = $this->directoryBrowser->normalizeRepositoryPath($repositoryPath);
@@ -116,13 +243,26 @@ class RepositoryTakeover
     }
 
     /**
+     * @throws RepositoryTakeoverException
+     */
+    protected function validateIdAndPassword(string $backupRepositoryId, string $repositoryPassword): void
+    {
+        if (!Uuid::isValid($backupRepositoryId)) {
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, 'Invalid backup repository id');
+        }
+        if (trim($repositoryPassword) === '') {
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, 'Repository password must not be empty');
+        }
+    }
+
+    /**
      * Required restore target. Beyond the format checks the rules come from
      * Settings::getRestorePathRejection() (same source as the restore directory browser);
      * the rejection reason is passed on as meta "reason".
      *
      * @throws RepositoryTakeoverException
      */
-    protected function validateRestorePath(string $restorePath, string $repositoryPath): string
+    protected function validateRestorePath(string $restorePath, ?string $repositoryPath): string
     {
         if (trim($restorePath) === '') {
             throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_RESTORE_PATH, 'Restore path must not be empty');
@@ -269,10 +409,10 @@ class RepositoryTakeover
      * @return array<int, mixed>
      * @throws RepositoryTakeoverException
      */
-    protected function readSnapshots(string $path, string $repositoryPassword): array
+    protected function readSnapshots(string $path, string $repositoryPassword, ?RemoteTarget $remote = null): array
     {
         try {
-            return $this->manageRepository->readSnapshots($path, $repositoryPassword);
+            return $this->manageRepository->readSnapshots($path, $repositoryPassword, $remote);
         } catch (\Throwable $e) {
             throw new RepositoryTakeoverException(
                 RepositoryTakeoverException::ACCESS_FAILED,
