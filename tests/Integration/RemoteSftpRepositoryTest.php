@@ -173,7 +173,7 @@ KEY;
         if (!is_file($this->getFixturesDir() . '/sshprobe/ssh')) {
             self::markTestSkipped('ssh fixtures of muckiware/restic not installed (vendor/muckiware/restic/tests/Fixtures)');
         }
-        // without this guard the fake ssh would wait on stdin forever (empty UserKnownHostsFile value)
+        // guard first: with a split known_hosts option the fake ssh would wait on stdin forever
         $this->assertKnownHostsPathReachesSshAsOneArgument();
         $this->useFakeSsh('sshprobe');
         // the "server" presents another key than the confirmed one
@@ -239,16 +239,16 @@ KEY;
         self::assertContains('StrictHostKeyChecking=yes', $arguments);
         $knownHosts = array_values(array_filter($arguments, static fn (string $argument): bool => str_starts_with($argument, 'UserKnownHostsFile=')));
         self::assertCount(1, $knownHosts);
-        $path = trim(substr($knownHosts[0], strlen('UserKnownHostsFile=')), '"');
+        $path = substr($knownHosts[0], strlen('UserKnownHostsFile='));
         self::assertStringStartsWith($this->projectDir . RemoteCredentialFiles::DIRECTORY . '/', $path);
         self::assertFileDoesNotExist($path, 'the known_hosts file exists only during the restic call');
     }
 
     /**
-     * restic splits `sftp.args` like a shell, but a quote also ends the current word: `UserKnownHostsFile="<path>"`
-     * reaches ssh as two arguments `UserKnownHostsFile=` and `<path>`, and OpenSSH aborts with
-     * `no argument after keyword "userknownhostsfile"` - every SFTP call with a confirmed host key would fail.
-     * The ssh options come from muckiware/restic (SftpRepository::createSshArgsOption()).
+     * Regression guard for muckiware/restic (SftpRepository::createSshArgsOption()): restic splits `sftp.args` like a
+     * shell, but a quote also ends the current word. The library before 1.9.0 final passed
+     * `UserKnownHostsFile="<path>"`, which reached ssh as two arguments `UserKnownHostsFile=` and `<path>`; OpenSSH
+     * aborts with `no argument after keyword "userknownhostsfile"` and the library fake ssh waits on stdin forever.
      */
     private function assertKnownHostsPathReachesSshAsOneArgument(): void
     {

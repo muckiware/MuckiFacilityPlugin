@@ -109,7 +109,8 @@ class RepositoryLocationConfiguratorTest extends TestCase
 
         $commandLine = implode(' ', $client->getCommandArgumentsByCommand(Commands::SNAPSHOTS_SFTP));
         self::assertStringContainsString('-i ""' . $keyPath . '""', $commandLine);
-        self::assertStringContainsString('UserKnownHostsFile=""' . $knownHostsPath . '""', $commandLine);
+        // the whole ssh option is quoted: restic would split UserKnownHostsFile="<path>" into two ssh arguments
+        self::assertStringContainsString('-o ""UserKnownHostsFile=' . $knownHostsPath . '""', $commandLine);
         self::assertStringContainsString('StrictHostKeyChecking=yes', $commandLine);
         self::assertStringContainsString('sftp://restic@backup.example.org:2222//srv/restic-repo', $commandLine);
 
