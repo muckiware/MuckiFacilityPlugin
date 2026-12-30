@@ -22,6 +22,7 @@ use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Exception\RemoteLocationException;
 use MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
 
 class RepositoryLocationConfiguratorTest extends TestCase
@@ -312,6 +313,31 @@ class RepositoryLocationConfiguratorTest extends TestCase
             self::assertStringStartsWith('restic timed out after 0.5 seconds', $e->getMessage());
             self::assertStringContainsString('waiting with ***', $e->getMessage());
             self::assertStringNotContainsString(self::S3_SECRET, $e->getMessage());
+        }
+    }
+
+    /**
+     * restic's output is masked before it is cut to the last MAX_PROCESS_OUTPUT_LENGTH characters: a secret that
+     * straddles the cut must not leak with its tail.
+     */
+    public function testRunMasksSecretsBeforeCuttingTheResticOutput(): void
+    {
+        $configurator = $this->createLocationConfigurator(null, self::s3Connection());
+        $tailLength = 7; // "t-value" of "s3-secret-value" is inside the kept part, the rest is cut off
+        $output = 'denied for ' . self::S3_SECRET
+            . str_repeat('y', RepositoryLocationConfigurator::MAX_PROCESS_OUTPUT_LENGTH - $tailLength);
+
+        try {
+            $configurator->run(Backup::create(), $this->settings(RepositoryLocation::S3), static function () use ($output): void {
+                $process = new \Symfony\Component\Process\Process(['sh', '-c', 'printf "%s" "$0" >&2; exit 1', $output]);
+                $process->run();
+                throw new \Symfony\Component\Process\Exception\ProcessFailedException($process);
+            });
+            self::fail('the error must be passed on');
+        } catch (RemoteLocationException $e) {
+            self::assertStringStartsWith('restic failed with exit code 1: ...', $e->getMessage());
+            self::assertStringNotContainsString(substr(self::S3_SECRET, -$tailLength), $e->getMessage());
+            self::assertStringContainsString('***', $e->getMessage());
         }
     }
 }

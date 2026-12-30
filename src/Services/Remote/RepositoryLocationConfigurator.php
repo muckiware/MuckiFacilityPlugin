@@ -133,14 +133,19 @@ class RepositoryLocationConfigurator
             return ErrorSanitizer::sanitize($error, ...$secrets);
         }
 
-        $description = new \RuntimeException(self::describeProcess($process, $error));
+        $description = new \RuntimeException(self::describeProcess($process, $error, $secrets));
         $message = ErrorSanitizer::sanitize($description, ...$secrets);
         $prefix = \RuntimeException::class . ': ';
 
         return str_starts_with($message, $prefix) ? substr($message, strlen($prefix)) : $message;
     }
 
-    protected static function describeProcess(Process $process, \Throwable $error): string
+    /**
+     * The output is masked before it is cut: a secret straddling the cut would otherwise leak with its tail.
+     *
+     * @param list<string> $secrets
+     */
+    protected static function describeProcess(Process $process, \Throwable $error, array $secrets): string
     {
         if ($error instanceof ProcessTimedOutException) {
             $summary = sprintf('restic timed out after %s seconds', (string) $error->getExceededTimeout());
@@ -151,6 +156,11 @@ class RepositoryLocationConfigurator
         $output = trim($process->isStarted() ? $process->getErrorOutput() : '');
         if ($output === '' && $process->isStarted()) {
             $output = trim($process->getOutput());
+        }
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $output = str_replace($secret, '***', $output);
+            }
         }
         if (mb_strlen($output) > self::MAX_PROCESS_OUTPUT_LENGTH) {
             $output = '...' . mb_substr($output, -self::MAX_PROCESS_OUTPUT_LENGTH);
