@@ -2,6 +2,7 @@ import template from './muwa-backup-status-dashboard-widget.html.twig';
 import './muwa-backup-status-dashboard-widget.scss';
 import formatDuration from '../../helper/format-duration';
 import formatBytes from '../../helper/format-bytes';
+import formatLocation from '../../helper/format-location';
 import { getNextScheduledRun } from '../../helper/format-schedule-date';
 
 const { Component, Context } = Shopware;
@@ -62,6 +63,7 @@ Component.register('muwa-backup-status-dashboard-widget', {
             criteria.addFilter(Criteria.equals('active', true));
             criteria.addSorting(Criteria.sort('name', 'ASC'));
             criteria.addAssociation('schedule');
+            criteria.addAssociation('sshConnection');
             criteria.getAssociation('backupRepositoryStats')
                 .addSorting(Criteria.sort('createdAt', 'DESC'))
                 .setLimit(1);
@@ -76,6 +78,7 @@ Component.register('muwa-backup-status-dashboard-widget', {
                 return {
                     id: backupRepository.id,
                     name: backupRepository.name,
+                    location: formatLocation(backupRepository, this.$t.bind(this)),
                     lastBackupAt: latestStats?.createdAt ?? null,
                     nextScheduledBackup: getNextScheduledRun(backupRepository.schedule),
                     totalSize: latestStats?.totalSize ?? null,
@@ -90,6 +93,7 @@ Component.register('muwa-backup-status-dashboard-widget', {
         statusColumns() {
             return [
                 { property: 'name', label: 'muwa-backup-repository.dashboard.repositoryLabel', primary: true },
+                { property: 'location', label: 'muwa-backup-repository.location.columnLabel' },
                 { property: 'lastBackupAt', label: 'muwa-backup-repository.dashboard.lastBackupAtLabel' },
                 { property: 'nextScheduledBackup', label: 'muwa-backup-repository.dashboard.nextScheduledBackupLabel' },
                 { property: 'totalSize', label: 'muwa-backup-repository.list.totalFileRepositorySizeLabel' },

@@ -33,6 +33,17 @@ export default {
             required: false,
             default: false,
         },
+        // false: no "no mirroring" option (repository location, a connection is mandatory there)
+        allowNone: {
+            type: Boolean,
+            required: false,
+            default: true,
+        },
+        label: {
+            type: String,
+            required: false,
+            default: null,
+        },
     },
 
     data() {
@@ -58,9 +69,9 @@ export default {
          */
         connectionOptions() {
             const noMirrorLabel = this.$t('muwa-backup-repository.s3Connection.noMirroring');
-            const options = [
-                { id: NO_MIRROR_OPTION, name: noMirrorLabel, value: NO_MIRROR_OPTION, label: noMirrorLabel },
-            ];
+            const options = this.allowNone
+                ? [{ id: NO_MIRROR_OPTION, name: noMirrorLabel, value: NO_MIRROR_OPTION, label: noMirrorLabel }]
+                : [];
 
             return options.concat(this.connections.map((connection) => {
                 const label = connection.endpoint
@@ -69,6 +80,14 @@ export default {
 
                 return { id: connection.id, name: label, value: connection.id, label };
             }));
+        },
+
+        selectLabel() {
+            return this.label ?? this.$t('muwa-backup-repository.s3Connection.selectLabel');
+        },
+
+        selectHelpText() {
+            return this.allowNone ? this.$t('muwa-backup-repository.s3Connection.selectHelpText') : null;
         },
 
         selectedValue: {

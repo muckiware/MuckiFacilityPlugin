@@ -1,6 +1,7 @@
 import template from './muwa-backup-repository-list.html.twig';
 import './muwa-backup-repository-list.scss';
 import { getNextScheduledRun } from '../../helper/format-schedule-date';
+import formatLocation from '../../helper/format-location';
 
 const { Component, Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
@@ -81,6 +82,10 @@ Component.register('muwa-backup-repository-list', {
 
     methods: {
 
+        locationLabel(item) {
+            return formatLocation(item, this.$t.bind(this));
+        },
+
         getColumns() {
             return [
                 {
@@ -89,6 +94,11 @@ Component.register('muwa-backup-repository-list', {
                     label: this.$t('muwa-backup-repository.list.column-internal-name'),
                     allowResize: true,
                     primary: true
+                }, {
+                    property: 'location',
+                    label: this.$t('muwa-backup-repository.location.columnLabel'),
+                    sortable: false,
+                    allowResize: true
                 }, {
                     property: 'active',
                     dataIndex: 'active',
@@ -293,6 +303,7 @@ Component.register('muwa-backup-repository-list', {
             criteria.setTerm(this.term);
             criteria.addAssociation('backupRepositoryChecks');
             criteria.addAssociation('schedule');
+            criteria.addAssociation('sshConnection');
             criteria.getAssociation('backupRepositoryChecks').addSorting(Criteria.sort('createdAt', 'DESC'));
             criteria.getAssociation('backupRepositoryStats')
                 .addSorting(Criteria.sort('createdAt', 'DESC'))

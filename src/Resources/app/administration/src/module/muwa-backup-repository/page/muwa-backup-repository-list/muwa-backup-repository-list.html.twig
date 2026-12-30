@@ -106,6 +106,10 @@
                         :showSettings="true"
                         identifier="muwa-backup-repository-list"
                 >
+                    <template #column-location="{ item }">
+                        {{ locationLabel(item) }}
+                    </template>
+
                     <template #column-name="{item}">
                         <router-link :to="{ name: 'muwa.backup.repository.detail', params: { id: item.id } }">
                             <div v-if="item.name" :title="item.name">

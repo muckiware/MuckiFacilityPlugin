@@ -118,7 +118,8 @@ final class RepositoryMirrorAdministrationTest extends TestCase
         $template = $this->read('page/muwa-backup-repository-create/muwa-backup-repository-create.html.twig');
 
         self::assertStringNotContainsStringIgnoringCase('mirror', $template);
-        self::assertStringNotContainsString('<muwa-s3-connection-select', $template);
+        // the S3 select is allowed (repository location), but never with the "no mirroring" option
+        self::assertStringContainsString(':allow-none="false"', $template);
         self::assertStringNotContainsStringIgnoringCase('mirror', $script);
         // the created repository is opened, where the mirror target can be set
         self::assertStringContainsString("this.\$router.push({ name: 'muwa.backup.repository.detail'", $script);

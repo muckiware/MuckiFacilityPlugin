@@ -6,16 +6,16 @@
             v-model="selectedValue"
             :options="connectionOptions"
             :disabled="disabled"
-            :label="$t('muwa-backup-repository.s3Connection.selectLabel')"
-            :help-text="$t('muwa-backup-repository.s3Connection.selectHelpText')"
+            :label="selectLabel"
+            :help-text="selectHelpText"
         />
         <sw-select-field
             v-if="isV6600 && !isV6700"
             v-model:value="selectedValue"
             :options="connectionOptions"
             :disabled="disabled"
-            :label="$t('muwa-backup-repository.s3Connection.selectLabel')"
-            :help-text="$t('muwa-backup-repository.s3Connection.selectHelpText')"
+            :label="selectLabel"
+            :help-text="selectHelpText"
         />
     </div>
 {% endblock %}

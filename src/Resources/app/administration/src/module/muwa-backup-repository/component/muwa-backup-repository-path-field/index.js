@@ -88,6 +88,12 @@ export default {
             required: false,
             default: null,
         },
+        // sftp/s3: the repository path is not a local path, the dump path check ignores it
+        locationType: {
+            type: String,
+            required: false,
+            default: 'local',
+        },
     },
 
     data() {
@@ -152,6 +158,9 @@ export default {
             this.scheduleDumpPathCheck();
         },
         repositoryPath() {
+            this.scheduleDumpPathCheck();
+        },
+        locationType() {
             this.scheduleDumpPathCheck();
         },
         restorePath() {
@@ -393,6 +402,7 @@ export default {
                     dbDumpPath: this.value || null,
                     repositoryPath: this.repositoryPath || null,
                     restorePath: this.restorePath || null,
+                    locationType: this.locationType,
                 },
                 { headers: this.getApiHeader() },
             ).then((response) => {

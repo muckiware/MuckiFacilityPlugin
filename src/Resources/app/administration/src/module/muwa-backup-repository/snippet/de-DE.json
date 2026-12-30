@@ -204,7 +204,11 @@
       "process-success-title": "Backup-Prozess gestartet",
       "process-success-message": "Der Backup-Prozess wurde erfolgreich gestartet.",
       "repositoryInactive": "Das Repository ist deaktiviert. Aktiviere es und speichere die Konfiguration, um ein Backup zu starten.",
-      "backupPaths": "Backup Pfade"
+      "backupPaths": "Backup Pfade",
+      "errors": {
+        "MUWA_INVALID_REPOSITORY_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“."
+      }
     },
     "backupPaths": {
       "deletePathLabel": "Pfad entfernen"
@@ -429,6 +433,9 @@
         "MUWA_TAKEOVER_ACCESS_FAILED": "Zugriff auf das Repository fehlgeschlagen: {detail}",
         "MUWA_TAKEOVER_SAVE_FAILED": "Das Repository konnte nicht gespeichert werden.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "Die Snapshots konnten nicht übernommen werden. Es wurde nichts gespeichert.",
+        "MUWA_TAKEOVER_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
+        "MUWA_INVALID_REPOSITORY_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
         "unknown": "Die Übernahme ist fehlgeschlagen."
       },
       "suggestions": {
@@ -566,6 +573,25 @@
       "emptyState": "Keine SSH-Verbindungen vorhanden.",
       "selectLabel": "SSH-Verbindung",
       "selectPlaceholder": "Verbindung auswählen"
+    },
+    "location": {
+      "label": "Speicherort",
+      "local": "Lokal (dieser Server)",
+      "sftp": "SSH/SFTP-Server",
+      "s3": "S3-Bucket",
+      "listLocal": "Lokal",
+      "listSsh": "SSH · {host}",
+      "listS3": "S3 · {bucket}",
+      "columnLabel": "Speicherort",
+      "sshConnectionLabel": "SSH-Verbindung",
+      "s3ConnectionLabel": "S3-Verbindung",
+      "s3BucketLabel": "Bucket",
+      "remotePathSftpLabel": "Pfad auf dem SSH-Server",
+      "remotePathS3Label": "Präfix im Bucket (optional)",
+      "remotePathSftpDescription": "Absoluter Pfad des restic-Repositories auf dem SSH-Server. Er wird nicht auf diesem Server gesucht, der Ordner-Browser steht hier nicht zur Verfügung.",
+      "remotePathS3Description": "Ordner innerhalb des Buckets, in dem das restic-Repository liegt. Leer lassen, um den Bucket-Stamm zu verwenden.",
+      "readOnlyHint": "Der Speicherort kann nach dem Anlegen nicht mehr geändert werden.",
+      "mirrorNotAvailable": "Die S3-Spiegelung steht nur für lokale Repositories zur Verfügung."
     }
   },
   "sw-privileges": {

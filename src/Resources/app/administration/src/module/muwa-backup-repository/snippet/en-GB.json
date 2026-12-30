@@ -204,7 +204,11 @@
       "process-success-title": "Backup process started",
       "process-success-message": "The backup process has been started successfully.",
       "repositoryInactive": "The repository is inactive. Activate it and save the configuration to start a backup.",
-      "backupPaths": "Backup paths"
+      "backupPaths": "Backup paths",
+      "errors": {
+        "MUWA_INVALID_REPOSITORY_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”."
+      }
     },
     "backupPaths": {
       "deletePathLabel": "Delete path"
@@ -429,6 +433,9 @@
         "MUWA_TAKEOVER_ACCESS_FAILED": "Access to the repository failed: {detail}",
         "MUWA_TAKEOVER_SAVE_FAILED": "The repository could not be saved.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "The snapshots could not be taken over. Nothing was saved.",
+        "MUWA_TAKEOVER_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
+        "MUWA_INVALID_REPOSITORY_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
         "unknown": "The takeover failed."
       },
       "suggestions": {
@@ -566,6 +573,25 @@
       "emptyState": "No SSH connections available.",
       "selectLabel": "SSH connection",
       "selectPlaceholder": "Select a connection"
+    },
+    "location": {
+      "label": "Storage location",
+      "local": "Local (this server)",
+      "sftp": "SSH/SFTP server",
+      "s3": "S3 bucket",
+      "listLocal": "Local",
+      "listSsh": "SSH · {host}",
+      "listS3": "S3 · {bucket}",
+      "columnLabel": "Location",
+      "sshConnectionLabel": "SSH connection",
+      "s3ConnectionLabel": "S3 connection",
+      "s3BucketLabel": "Bucket",
+      "remotePathSftpLabel": "Path on the SSH server",
+      "remotePathS3Label": "Prefix in the bucket (optional)",
+      "remotePathSftpDescription": "Absolute path of the restic repository on the SSH server. It is not looked up on this server, so the folder browser is not available here.",
+      "remotePathS3Description": "Folder inside the bucket that holds the restic repository. Leave empty to use the bucket root.",
+      "readOnlyHint": "The storage location cannot be changed after creation.",
+      "mirrorNotAvailable": "S3 mirroring is only available for local repositories."
     }
   },
   "sw-privileges": {

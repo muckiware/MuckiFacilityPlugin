@@ -27,6 +27,11 @@ Component.register('muwa-backup-repository-create', {
                 { value: 'completeDatabaseSingleFile', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSingleFile') },
                 { value: 'completeDatabaseSeparateFiles', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSeparateFiles') }
             ],
+            locations: [
+                { value: 'local', label: this.$t('muwa-backup-repository.location.local') },
+                { value: 'sftp', label: this.$t('muwa-backup-repository.location.sftp') },
+                { value: 's3', label: this.$t('muwa-backup-repository.location.s3') }
+            ],
             processSuccess: false,
             httpClient: null,
             requestInitRepository: '/_action/muwa/backup/repository/init'
@@ -37,6 +42,15 @@ Component.register('muwa-backup-repository-create', {
         Mixin.getByName('placeholder'),
         Mixin.getByName('notification')
     ],
+
+    watch: {
+        'backupRepository.locationType'(newValue, oldValue) {
+            if (oldValue === undefined || oldValue === newValue) {
+                return;
+            }
+            this.onLocationChange();
+        }
+    },
 
     created() {
 
@@ -80,6 +94,16 @@ Component.register('muwa-backup-repository-create', {
          * sw-select-field-deprecated, which reads `id` and `name`, whereas from 6.7
          * on it renders mt-select, which reads `value` and `label`.
          */
+        locationOptions() {
+            return this.locations.map((option) => {
+                return { id: option.value, name: option.label, value: option.value, label: option.label };
+            });
+        },
+
+        isLocal() {
+            return !this.backupRepository.locationType || this.backupRepository.locationType === 'local';
+        },
+
         typeOptions() {
             return this.type.map((option) => {
                 return {
@@ -93,6 +117,17 @@ Component.register('muwa-backup-repository-create', {
     },
 
     methods: {
+
+        /**
+         * Switching the location drops everything that belonged to the previous one: a remote path must
+         * never end up as a local path and a connection id must not travel with the wrong type.
+         */
+        onLocationChange() {
+            this.backupRepository.sshConnectionId = null;
+            this.backupRepository.s3ConnectionId = null;
+            this.backupRepository.s3Bucket = null;
+            this.backupRepository.repositoryPath = '';
+        },
 
         createdComponent() {
 
@@ -115,6 +150,10 @@ Component.register('muwa-backup-repository-create', {
             this.backupRepository.forgetYearly = 35;
             this.backupRepository.backupPaths= [];
             this.backupRepository.databaseConnectionId = null;
+            this.backupRepository.locationType = 'local';
+            this.backupRepository.sshConnectionId = null;
+            this.backupRepository.s3ConnectionId = null;
+            this.backupRepository.s3Bucket = null;
         },
 
         /**
@@ -165,9 +204,13 @@ Component.register('muwa-backup-repository-create', {
          */
         getErrorMessage(exception) {
 
-            const detail = exception?.response?.data?.errors?.[0]?.detail;
+            const error = exception?.response?.data?.errors?.[0];
+            const key = `muwa-backup-repository.create.errors.${error?.code}`;
+            if (error?.code && this.$te(key)) {
+                return this.$t(key, error.meta ?? {});
+            }
 
-            return detail || exception?.message || String(exception);
+            return error?.detail || exception?.message || String(exception);
         },
 
         castValues() {
@@ -189,7 +232,22 @@ Component.register('muwa-backup-repository-create', {
                 return true;
             }
 
-            return false
+            return this.hasLocationErrors();
+        },
+
+        hasLocationErrors() {
+            const { locationType, sshConnectionId, s3ConnectionId, s3Bucket } = this.backupRepository;
+            const missing = (locationType === 'sftp' && !sshConnectionId)
+                || (locationType === 's3' && (!s3ConnectionId || !s3Bucket || String(s3Bucket).trim() === ''));
+
+            if (missing) {
+                this.createNotificationError({
+                    title: this.$t('muwa-backup-repository.create.error-message'),
+                    message: this.$t('muwa-backup-repository.create.errors.MUWA_INVALID_REPOSITORY_LOCATION')
+                });
+            }
+
+            return missing;
         },
 
         getApiHeader() {

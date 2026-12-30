@@ -48,6 +48,7 @@
             <file>tests/Administration/SshConnectionAdministrationTest.php</file>
             <file>tests/Administration/RepositoryMirrorAdministrationTest.php</file>
             <file>tests/Administration/RepositoryTakeoverAdministrationTest.php</file>
+            <file>tests/Administration/RemoteRepositoryLocationAdministrationTest.php</file>
             <file>tests/Administration/S3MirrorDashboardWidgetAdministrationTest.php</file>
             <file>tests/Administration/BackupDurationAdministrationTest.php</file>
             <file>tests/Administration/NextScheduledBackupAdministrationTest.php</file>
