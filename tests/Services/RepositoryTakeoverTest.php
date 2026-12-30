@@ -508,9 +508,9 @@ class RepositoryTakeoverTest extends TestCase
 
     public function testDuplicateS3TargetIsRejectedBeforeTheOverlapCheck(): void
     {
-        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'b');
+        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'bucket-b');
         $this->backupRepository->expects(static::once())->method('findByLocation')
-            ->with(RepositoryLocation::S3, null, self::S3_ID, 'b', '/team/shop')
+            ->with(RepositoryLocation::S3, null, self::S3_ID, 'bucket-b', '/team/shop')
             ->willReturn(new BackupRepositoryEntity());
         $this->locationValidator->expects(static::never())->method('validate');
 
@@ -522,9 +522,38 @@ class RepositoryTakeoverTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{RemoteTarget, string}>
+     */
+    public static function invalidIdProvider(): array
+    {
+        return [
+            'ssh empty' => [new RemoteTarget(RepositoryLocation::SFTP, ''), 'Unknown SSH connection'],
+            'ssh null' => [new RemoteTarget(RepositoryLocation::SFTP, null), 'Unknown SSH connection'],
+            'ssh nope' => [new RemoteTarget(RepositoryLocation::SFTP, 'nope'), 'Unknown SSH connection'],
+            's3 nope' => [new RemoteTarget(RepositoryLocation::S3, null, 'nope', 'bucket-b'), 'Unknown S3 connection'],
+            's3 bad bucket' => [new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'X'), 'Invalid S3 bucket name'],
+        ];
+    }
+
+    #[DataProvider('invalidIdProvider')]
+    public function testInvalidConnectionIdIsInvalidInputWithoutLookup(RemoteTarget $remote, string $message): void
+    {
+        $this->backupRepository->expects(static::never())->method('findByLocation');
+        $this->manageRepository->expects(static::never())->method('readSnapshots');
+
+        try {
+            $this->takeover->takeover(Uuid::randomHex(), '/srv/x', 'pw', $this->restorePath, $remote);
+            static::fail('expected invalid input');
+        } catch (RepositoryTakeoverException $e) {
+            static::assertSame(RepositoryTakeoverException::INVALID_INPUT, $e->getErrorCode());
+            static::assertSame($message, $e->getMessage());
+        }
+    }
+
     public function testS3OverlapIsReportedWithRepositoryName(): void
     {
-        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'b');
+        $remote = new RemoteTarget(RepositoryLocation::S3, null, self::S3_ID, 'bucket-b');
         $this->locationValidator->method('validate')
             ->willThrowException(new InvalidRepositoryLocationException('overlap', 'Other repo'));
         $this->manageRepository->expects(static::never())->method('readSnapshots');

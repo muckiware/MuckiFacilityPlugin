@@ -84,4 +84,56 @@ class BackupRepositoryFindByLocationTest extends TestCase
         static::assertSame($location === RepositoryLocation::S3, in_array('s3Bucket', $fields, true));
         static::assertSame($location === RepositoryLocation::SFTP, in_array('sshConnectionId', $fields, true));
     }
+
+    public function testCreatePersistsLocationFieldsInSystemScope(): void
+    {
+        $captured = [];
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->method('create')->willReturnCallback(
+            static function (array $data, Context $context) use (&$captured): \Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent {
+                $captured = ['data' => $data, 'scope' => $context->getScope()];
+
+                return (new \ReflectionClass(\Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent::class))->newInstanceWithoutConstructor();
+            }
+        );
+        $service = new BackupRepository(
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(SettingsInterface::class),
+            $repository,
+            $this->createMock(RepositoryPasswordResolver::class),
+            $this->createMock(RepositoryLocationConfigurator::class)
+        );
+        $settings = new \MuckiFacilityPlugin\Entity\BackupRepositorySettings();
+        $settings->setBackupRepositoryId('0190a1b2c3d4e5f60718293a4b5c6d7e');
+        $settings->setActive(false);
+        $settings->setName('shop');
+        $settings->setBackupType('noneDatabase');
+        $settings->setRepositoryPath('/team/shop');
+        $settings->setRepositoryPassword('pw');
+        $settings->setRestorePath('/r');
+        $settings->setForgetDaily(0);
+        $settings->setForgetWeekly(0);
+        $settings->setForgetMonthly(0);
+        $settings->setForgetYearly(0);
+        $settings->setPreBackupCommandType('none');
+        $settings->setPreBackupCommand('');
+        $settings->setPreBackupCommandArguments('');
+        $settings->setPreBackupFailOnError(true);
+        $settings->setPostBackupCommandType('none');
+        $settings->setPostBackupCommand('');
+        $settings->setPostBackupCommandArguments('');
+        $settings->setPostBackupFailOnError(true);
+        $settings->setBackupPaths([]);
+        $settings->setLocation(RepositoryLocation::S3);
+        $settings->setS3ConnectionId('0190a1b2c3d4e5f60718293a4b5c6d7f');
+        $settings->setS3Bucket('bucket-b');
+
+        $service->createBackupRepository($settings, 'stored', \MuckiFacilityPlugin\Core\PasswordSource::ENCRYPTED);
+
+        static::assertSame(Context::SYSTEM_SCOPE, $captured['scope']);
+        static::assertSame('s3', $captured['data'][0]['locationType']);
+        static::assertSame('0190a1b2c3d4e5f60718293a4b5c6d7f', $captured['data'][0]['s3ConnectionId']);
+        static::assertSame('bucket-b', $captured['data'][0]['s3Bucket']);
+        static::assertNull($captured['data'][0]['sshConnectionId']);
+    }
 }

@@ -353,14 +353,15 @@ class ManageRepositoryTest extends TestCase
     public function testReadSnapshotsRemoteFailureIsSanitized(): void
     {
         $manage = $this->createMock(Manage::class);
-        $manage->method('getSnapshots')->willThrowException(new \RuntimeException('ssh failed with key pw'));
+        $manage->method('getSnapshots')->willThrowException(new \RuntimeException('ssh failed with S3cr3t-Pw-XYZ'));
 
         try {
             $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()))
-                ->readSnapshots('/srv/restic', 'pw', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
+                ->readSnapshots('/srv/restic', 'S3cr3t-Pw-XYZ', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
             static::fail('expected exception');
         } catch (\MuckiFacilityPlugin\Exception\RemoteLocationException $e) {
-            static::assertStringNotContainsString('pw', str_replace('ssh failed with key', '', $e->getMessage()));
+            static::assertStringNotContainsString('S3cr3t-Pw-XYZ', $e->getMessage());
+            static::assertStringContainsString('ssh failed', $e->getMessage());
             static::assertNull($e->getPrevious());
         }
     }

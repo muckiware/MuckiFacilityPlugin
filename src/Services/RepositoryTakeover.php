@@ -18,7 +18,9 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Core\RepositoryLocationInput;
+use MuckiFacilityPlugin\Services\Mirror\MirrorTargetValidator;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Entity\RemoteTarget;
 use MuckiFacilityPlugin\Exception\InvalidRepositoryLocationException;
@@ -106,6 +108,7 @@ class RepositoryTakeover
         $this->validateIdAndPassword($backupRepositoryId, $repositoryPassword);
         $entered = BackupRepository::normalizeLocationPath($remote->location, $repositoryPath);
         $restorePath = $this->validateRestorePath($restorePath, null);
+        $this->assertValidLocationIds($remote);
         $this->assertNotYetManagedAt($remote, $entered, $backupRepositoryId);
 
         $location = $this->validateLocation($backupRepositoryId, $repositoryPath, $remote);
@@ -182,6 +185,28 @@ class RepositoryTakeover
                 );
             }
             throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $e->getMessage(), [], $e);
+        }
+    }
+
+    /**
+     * The duplicate lookup filters on the raw ids: an invalid id must be an input error, not a lookup failure.
+     * The validator repeats these checks and adds the existence and overlap checks.
+     *
+     * @throws RepositoryTakeoverException
+     */
+    protected function assertValidLocationIds(RemoteTarget $remote): void
+    {
+        $invalid = match ($remote->location) {
+            RepositoryLocation::SFTP => !Uuid::isValid((string) $remote->sshConnectionId) ? 'Unknown SSH connection' : null,
+            RepositoryLocation::S3 => match (true) {
+                !Uuid::isValid((string) $remote->s3ConnectionId) => 'Unknown S3 connection',
+                !MirrorTargetValidator::isValidBucketName((string) $remote->s3Bucket) => 'Invalid S3 bucket name',
+                default => null,
+            },
+            default => null,
+        };
+        if ($invalid !== null) {
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $invalid);
         }
     }
 
