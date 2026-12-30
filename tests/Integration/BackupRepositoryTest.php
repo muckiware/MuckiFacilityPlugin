@@ -40,9 +40,17 @@ use MuckiFacilityPlugin\Services\Content\BackupFileSnapshotsRepository;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Services\RestoreSnapshot;
 use MuckiFacilityPlugin\tests\TestCaseBase\RestoreBackup;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
 
 class BackupRepositoryTest extends TestCase
 {
+    use CreatesLocationConfigurator;
+
+    protected function tearDown(): void
+    {
+        $this->removeLocationProjectDir();
+    }
+
     public function testInitRepository(): void
     {
         $backupRepositoryId = Uuid::randomHex();
@@ -76,6 +84,7 @@ class BackupRepositoryTest extends TestCase
             $pluginSettingsMock,
             $this->createMock(EntityRepository::class),
             $this->createMock(RepositoryPasswordResolver::class),
+            $this->createLocationConfigurator(),
         );
 
         $backupRepositorySettings = InitBackup::getRepositoryInit();
@@ -131,7 +140,8 @@ class BackupRepositoryTest extends TestCase
             $loggerInterfaceMock,
             $pluginSettingsMock,
             $backupRepositorySettings,
-            $servicesCliOutputMock
+            $servicesCliOutputMock,
+            $this->createLocationConfigurator()
         );
 
         $backupRunnerFactoryMock = $this->createMock(BackupRunnerFactory::class);
@@ -187,7 +197,8 @@ class BackupRepositoryTest extends TestCase
             $this->createMock(BackupRepositoryChecks::class),
             $pluginSettingsMock,
             $this->createMock(PluginHelper::class),
-            $this->createMock(EventDispatcherInterface::class)
+            $this->createMock(EventDispatcherInterface::class),
+            $this->createLocationConfigurator()
         );
 
         $snapshots = json_decode($manageService->getSnapshots($backupRepositoryId), true);
@@ -215,7 +226,8 @@ class BackupRepositoryTest extends TestCase
             $this->createMock(BackupRepository::class),
             $pluginSettingsMock,
             $this->createMock(PluginHelper::class),
-            $this->createMock(ServicesCliOutput::class)
+            $this->createMock(ServicesCliOutput::class),
+            $this->createLocationConfigurator()
         );
 
         $restoreSnapshot->restoreSnapshot(RestoreBackup::getRestoreBackupEntity($snapshotId));

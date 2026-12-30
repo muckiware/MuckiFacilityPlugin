@@ -16,9 +16,18 @@ use Psr\Log\LoggerInterface;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
+use MuckiRestic\Core\RepositoryLocationTypes;
+use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Library\Backup;
+use MuckiRestic\Library\BackupInterface as LibraryBackupInterface;
+use MuckiRestic\Library\Backup\AmazonS3 as AmazonS3BackupClient;
 use MuckiRestic\Library\Backup\Local as LocalBackupClient;
+use MuckiRestic\Library\Backup\Sftp as SftpBackupClient;
+use MuckiRestic\Library\Configuration;
 use MuckiRestic\Library\Manage;
+use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 use MuckiFacilityPlugin\Events\AfterRepositoryCleanedUpEvent;
 use MuckiFacilityPlugin\Events\AfterSnapshotDeletedEvent;
 use MuckiFacilityPlugin\Events\AfterSnapshotsDeletedEvent;
@@ -45,6 +54,7 @@ class ManageRepository
         protected PluginSettings $pluginSettings,
         protected PluginHelper $pluginHelper,
         protected EventDispatcherInterface $eventDispatcher,
+        protected RepositoryLocationConfigurator $locationConfigurator,
     )
     {}
 
@@ -53,16 +63,19 @@ class ManageRepository
         $backupRepository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
         try {
 
-            $manageClient = Manage::create();
+            $manageClient = $this->createManageClient();
             if($this->pluginSettings->hasOwnResticBinaryPath()) {
                 $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
             }
             $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-            $manageClient->setRepositoryPath($backupRepository->getRepositoryPath());
             $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
             $manageClient->setJsonOutput($isJsonOutput);
 
-            return $manageClient->getSnapshots()->getOutput();
+            return $this->locationConfigurator->run(
+                $manageClient,
+                $backupRepository,
+                static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->getSnapshots($type)
+            )->getOutput();
 
         } catch (\Exception $e) {
             $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
@@ -147,12 +160,15 @@ class ManageRepository
                 $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
             }
             $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-            $manageClient->setRepositoryPath($backupRepository->getRepositoryPath());
             $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
             $manageClient->setJsonOutput($isJsonOutput);
             $manageClient->setSnapshotId($snapshotId);
 
-            $output = $manageClient->removeSnapshotById()->getOutput() ?? '';
+            $output = $this->locationConfigurator->run(
+                $manageClient,
+                $backupRepository,
+                static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->removeSnapshotById($type)
+            )->getOutput() ?? '';
             $this->eventDispatcher->dispatch(
                 new AfterSnapshotDeletedEvent($backupRepositoryId, $snapshotId, $output),
                 AfterSnapshotDeletedEvent::NAME
@@ -177,9 +193,16 @@ class ManageRepository
         return Backup::create();
     }
 
-    protected function createUnlockClient(): LocalBackupClient
+    /**
+     * `restic unlock` is only offered by the location specific backup classes of the library.
+     */
+    protected function createUnlockClient(RepositoryLocation $location): Configuration&LibraryBackupInterface
     {
-        return new LocalBackupClient();
+        return match ($location) {
+            RepositoryLocation::LOCAL => new LocalBackupClient(),
+            RepositoryLocation::SFTP => new SftpBackupClient(),
+            RepositoryLocation::S3 => new AmazonS3BackupClient(),
+        };
     }
 
     /**
@@ -194,14 +217,19 @@ class ManageRepository
             throw new \RuntimeException('Backup repository not found: ' . $backupRepositoryId);
         }
 
-        $unlockClient = $this->createUnlockClient();
+        $unlockClient = $this->createUnlockClient(RepositoryLocationConfigurator::locationOf($backupRepository));
         if($this->pluginSettings->hasOwnResticBinaryPath()) {
             $unlockClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
         }
         $unlockClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-        $unlockClient->setRepositoryPath($backupRepository->getRepositoryPath());
         $unlockClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
-        $unlockClient->runUnlockCommand();
+        $this->locationConfigurator->run(
+            $unlockClient,
+            $backupRepository,
+            static function () use ($unlockClient): void {
+                $unlockClient->runUnlockCommand();
+            }
+        );
     }
 
     /**
@@ -231,6 +259,36 @@ class ManageRepository
     }
 
     /**
+     * Reads the snapshot list of a stored repository at its location (local, SFTP, S3) without taking a lock.
+     *
+     * @return array<int, mixed>
+     * @throws \RuntimeException when the output is not a JSON list; process failures are passed through
+     */
+    public function readRepositorySnapshots(BackupRepositoryEntity $backupRepository): array
+    {
+        $manageClient = $this->createManageClient();
+        if($this->pluginSettings->hasOwnResticBinaryPath()) {
+            $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
+        }
+        $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
+        $manageClient->setNoLock(true);
+        $manageClient->setJsonOutput(true);
+        $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
+
+        $result = $this->locationConfigurator->run(
+            $manageClient,
+            $backupRepository,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->getSnapshots($type)
+        );
+        $snapshots = json_decode($result->getOutput() ?? '', true);
+        if (!is_array($snapshots) || !array_is_list($snapshots)) {
+            throw new \RuntimeException('restic snapshots returned no valid JSON list');
+        }
+
+        return $snapshots;
+    }
+
+    /**
      * Runs `restic check` (structure only, no --read-data) and stores the resulting status.
      *
      * @throws \RuntimeException when the repository is unknown or no status can be read
@@ -247,11 +305,15 @@ class ManageRepository
             $backupClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
         }
         $backupClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-        $backupClient->setRepositoryPath($backupRepository->getRepositoryPath());
         $backupClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
         $backupClient->setCheckReadData(false);
 
-        $checkResults = $this->pluginHelper->getCheckResults($backupClient->checkBackup()->getOutput() ?? '');
+        $checkResult = $this->locationConfigurator->run(
+            $backupClient,
+            $backupRepository,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $backupClient->checkBackup($type)
+        );
+        $checkResults = $this->pluginHelper->getCheckResults($checkResult->getOutput() ?? '');
         $status = end($checkResults);
         if (!is_string($status)) {
             throw new \RuntimeException('restic check returned no readable status');
@@ -277,16 +339,19 @@ class ManageRepository
         }
         try {
 
-            $manageClient = Manage::create();
+            $manageClient = $this->createManageClient();
             if($this->pluginSettings->hasOwnResticBinaryPath()) {
                 $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
             }
             $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-            $manageClient->setRepositoryPath($backupRepository->getRepositoryPath());
             $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
             $manageClient->setJsonOutput($isJsonOutput);
 
-            return $manageClient->getRepositoryStats()->getOutput();
+            return $this->locationConfigurator->run(
+                $manageClient,
+                $backupRepository,
+                static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->getRepositoryStats($type)
+            )->getOutput();
 
         } catch (\Exception $e) {
             $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
@@ -369,11 +434,14 @@ class ManageRepository
                 $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
             }
             $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-            $manageClient->setRepositoryPath($backupRepository->getRepositoryPath());
             $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
             $manageClient->setJsonOutput($isJsonOutput);
 
-            $output = $manageClient->executePrune()->getOutput() ?? '';
+            $output = $this->locationConfigurator->run(
+                $manageClient,
+                $backupRepository,
+                static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->executePrune($type)
+            )->getOutput() ?? '';
             $this->eventDispatcher->dispatch(
                 new AfterRepositoryCleanedUpEvent($backupRepository, $output),
                 AfterRepositoryCleanedUpEvent::NAME
@@ -398,7 +466,6 @@ class ManageRepository
                 $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
             }
             $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
-            $manageClient->setRepositoryPath($backupRepository->getRepositoryPath());
             $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
             $manageClient->setJsonOutput($isJsonOutput);
             $manageClient->setKeepDaily($backupRepository->getForgetDaily());
@@ -406,7 +473,11 @@ class ManageRepository
             $manageClient->setKeepMonthly($backupRepository->getForgetMonthly());
             $manageClient->setKeepYearly($backupRepository->getForgetYearly());
 
-            $output = $manageClient->removeSnapshots()->getOutput() ?? '';
+            $output = $this->locationConfigurator->run(
+                $manageClient,
+                $backupRepository,
+                static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->removeSnapshots($type)
+            )->getOutput() ?? '';
             $this->eventDispatcher->dispatch(
                 new AfterSnapshotsForgottenEvent($backupRepository, $output),
                 AfterSnapshotsForgottenEvent::NAME

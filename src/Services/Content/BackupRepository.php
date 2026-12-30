@@ -23,6 +23,8 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 
 use MuckiRestic\Library\Backup;
+use MuckiRestic\Core\RepositoryLocationTypes;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Exception\InvalidConfigurationException;
 
@@ -49,23 +51,36 @@ class BackupRepository
         protected PluginSettings $pluginSettings,
         protected EntityRepository $backupRepository,
         protected RepositoryPasswordResolver $passwordResolver,
+        protected RepositoryLocationConfigurator $locationConfigurator,
     )
     {}
 
     /**
+     * Never with overwrite: on SFTP and S3 it would delete an existing remote repository (S3: the bucket content).
+     *
      * @throws InvalidConfigurationException
+     * @throws \MuckiFacilityPlugin\Exception\RemoteLocationException
      */
     public function initRepository(BackupRepositorySettings $backupRepositoryInput): ResultEntity
     {
-        $backupClient = Backup::create();
+        $backupClient = $this->createBackupClient();
         $ownResticPath = $this->pluginSettings->getOwnResticBinaryPath();
         if($ownResticPath) {
             $backupClient->setBinaryPath($ownResticPath);
         }
         $backupClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
         $backupClient->setRepositoryPassword($backupRepositoryInput->getRepositoryPassword());
-        $backupClient->setRepositoryPath($backupRepositoryInput->getRepositoryPath());
-        return $backupClient->createRepository();
+
+        return $this->locationConfigurator->run(
+            $backupClient,
+            $backupRepositoryInput,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $backupClient->createRepository(false, $type)
+        );
+    }
+
+    protected function createBackupClient(): Backup
+    {
+        return Backup::create();
     }
 
     /**

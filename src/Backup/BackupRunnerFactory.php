@@ -28,6 +28,7 @@ use MuckiFacilityPlugin\Services\DatabaseConnectionResolver;
 use MuckiFacilityPlugin\Backup\Files\FilesRunner;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 
 class BackupRunnerFactory
 {
@@ -37,6 +38,7 @@ class BackupRunnerFactory
         protected ServicesCliOutput $servicesCliOutput,
         protected DatabaseConnectionResolver $connectionResolver,
         protected SkippedObjectsWriter $skippedObjectsWriter,
+        protected RepositoryLocationConfigurator $locationConfigurator,
         protected ?BackupRunTracker $runTracker = null
     ) {}
 
@@ -77,6 +79,7 @@ class BackupRunnerFactory
                     $this->settings,
                     $createBackup,
                     $this->servicesCliOutput,
+                    $this->locationConfigurator,
                     $this->runTracker
                 );
                 break;

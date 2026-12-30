@@ -48,4 +48,47 @@ class RepositoryLocationTest extends TestCase
         self::assertSame('b', $settings->getS3ConnectionId());
         self::assertSame('bucket', $settings->getS3Bucket());
     }
+
+    public function testFromStoredMapsLegacyEmptyValuesToLocal(): void
+    {
+        self::assertSame(RepositoryLocation::LOCAL, RepositoryLocation::fromStored(null));
+        self::assertSame(RepositoryLocation::LOCAL, RepositoryLocation::fromStored(''));
+        self::assertSame(RepositoryLocation::SFTP, RepositoryLocation::fromStored('sftp'));
+        self::assertSame(RepositoryLocation::S3, RepositoryLocation::fromStored('s3'));
+        self::assertSame(RepositoryLocation::LOCAL, RepositoryLocation::fromStored('local'));
+    }
+
+    public function testFromStoredRejectsUnknownValues(): void
+    {
+        $this->expectException(\MuckiFacilityPlugin\Exception\RemoteLocationException::class);
+        $this->expectExceptionMessage('Unknown repository location: ftp');
+
+        RepositoryLocation::fromStored('ftp');
+    }
+
+    public function testSettingsTakeTheLocationOfTheEntity(): void
+    {
+        $entity = new \MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity();
+        $entity->setLocationType('s3');
+        $entity->setSshConnectionId(null);
+        $entity->setS3ConnectionId('c1');
+        $entity->setS3Bucket('bucket');
+
+        $settings = new \MuckiFacilityPlugin\Entity\BackupRepositorySettings();
+        $settings->setLocationFrom($entity);
+
+        self::assertSame(RepositoryLocation::S3, $settings->getLocation());
+        self::assertNull($settings->getSshConnectionId());
+        self::assertSame('c1', $settings->getS3ConnectionId());
+        self::assertSame('bucket', $settings->getS3Bucket());
+    }
+
+    public function testSettingsRejectUnknownLocationOfTheEntity(): void
+    {
+        $entity = new \MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity();
+        $entity->setLocationType('webdav');
+
+        $this->expectException(\MuckiFacilityPlugin\Exception\RemoteLocationException::class);
+        (new \MuckiFacilityPlugin\Entity\BackupRepositorySettings())->setLocationFrom($entity);
+    }
 }

@@ -22,17 +22,153 @@ use MuckiRestic\Library\Backup as ResticBackup;
 use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
 use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Exception\RemoteLocationException;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\RecordingBackup;
+use MuckiRestic\Core\RepositoryLocationTypes;
 
 class FilesRunnerTest extends TestCase
 {
+    use CreatesLocationConfigurator;
+
+    protected function tearDown(): void
+    {
+        $this->removeLocationProjectDir();
+    }
+
     private function createFilesRunner(BackupRepositorySettings $createBackup, ?PluginSettings $settings = null): FilesRunner
     {
         return new FilesRunner(
             $this->createMock(LoggerInterface::class),
             $settings ?? $this->createMock(PluginSettings::class),
             $createBackup,
-            $this->createMock(ServicesCliOutput::class)
+            $this->createMock(ServicesCliOutput::class),
+            $this->createLocationConfigurator()
         );
+    }
+
+    private function runnerWithClient(
+        BackupRepositorySettings $createBackup,
+        RecordingBackup $client,
+        RepositoryLocationConfigurator $configurator
+    ): FilesRunner {
+        return new class(
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(PluginSettings::class),
+            $createBackup,
+            $this->createMock(ServicesCliOutput::class),
+            $configurator,
+            $client
+        ) extends FilesRunner {
+            public function __construct($l, $s, $c, $o, $r, private ResticBackup $client)
+            {
+                parent::__construct($l, $s, $c, $o, $r);
+            }
+
+            protected function createBackupClient(): ResticBackup
+            {
+                return $this->client;
+            }
+        };
+    }
+
+    private function settingsWithOnePath(): BackupRepositorySettings
+    {
+        $path = new BackupPathEntity();
+        $path->setBackupPath('/var/www/media');
+        $path->setPosition(0);
+        $path->setCompress(true);
+
+        $createBackup = new BackupRepositorySettings();
+        $createBackup->setRepositoryPath('/srv/restic-repo');
+        $createBackup->setRepositoryPassword('pw');
+        $createBackup->setHostName('shop-host');
+        $createBackup->setExcludePatterns(['/var/cache']);
+        $createBackup->setBackupPaths([$path]);
+
+        return $createBackup;
+    }
+
+    /**
+     * Review Focus 5: command lines of existing local repositories stay byte-identical. The literals were captured
+     * from the clients before the location configurator existed.
+     */
+    public function testLocalCommandLineUnchanged(): void
+    {
+        $client = new RecordingBackup();
+        $runner = $this->runnerWithClient($this->settingsWithOnePath(), $client, $this->createLocationConfigurator());
+
+        $runner->createBackupData();
+        $runner->checkBackupData();
+
+        static::assertCount(2, $client->calls);
+        static::assertSame(RepositoryLocationTypes::LOCAL, $client->calls[0]['type']);
+        static::assertSame(
+            ['restic', '--repo=/srv/restic-repo', 'backup', '--json', '--compression=auto', '--host=shop-host', '--exclude=/var/cache', '--', '/var/www/media'],
+            $client->calls[0]['args']
+        );
+        static::assertSame(['RESTIC_PASSWORD' => 'pw'], $client->calls[0]['env']);
+        static::assertSame(RepositoryLocationTypes::LOCAL, $client->calls[1]['type']);
+        static::assertSame(['restic', 'check', '--read-data'], $client->calls[1]['args']);
+        static::assertSame(['RESTIC_PASSWORD' => 'pw', 'RESTIC_REPOSITORY' => '/srv/restic-repo'], $client->calls[1]['env']);
+        static::assertSame([], $this->credentialFiles());
+    }
+
+    private function sftpSettings(): BackupRepositorySettings
+    {
+        $createBackup = $this->settingsWithOnePath();
+        $createBackup->setLocation(RepositoryLocation::SFTP);
+        $createBackup->setSshConnectionId(self::SSH_CONNECTION_ID);
+
+        return $createBackup;
+    }
+
+    public function testSftpCredentialFilesExistOnlyDuringEachResticCall(): void
+    {
+        $client = new RecordingBackup();
+        $seen = [];
+        $client->onCall = static function (RecordingBackup $client) use (&$seen): void {
+            $seen[] = [
+                (string) $client->getSftpPrivateKeyPath(),
+                is_file((string) $client->getSftpPrivateKeyPath()),
+                is_file((string) $client->getSftpKnownHostsPath()),
+            ];
+        };
+        $runner = $this->runnerWithClient($this->sftpSettings(), $client, $this->createLocationConfigurator(self::sshConnection()));
+
+        $runner->createBackupData();
+        $runner->checkBackupData();
+
+        static::assertSame([RepositoryLocationTypes::SFTP, RepositoryLocationTypes::SFTP], array_column($client->calls, 'type'));
+        static::assertCount(2, $seen);
+        static::assertTrue($seen[0][1] && $seen[0][2] && $seen[1][1] && $seen[1][2], 'key and known_hosts exist during the call');
+        static::assertNotSame($seen[0][0], $seen[1][0], 'every restic call writes its own files');
+        static::assertSame([], $this->credentialFiles(), 'all files are removed after the calls');
+    }
+
+    public function testSftpCredentialFilesAreRemovedWhenResticFails(): void
+    {
+        $client = new RecordingBackup();
+        $keyPath = null;
+        $client->onCall = static function (RecordingBackup $client) use (&$keyPath): void {
+            $keyPath = (string) $client->getSftpPrivateKeyPath();
+            throw new \RuntimeException('Host key verification failed for ' . $keyPath);
+        };
+        $runner = $this->runnerWithClient($this->sftpSettings(), $client, $this->createLocationConfigurator(self::sshConnection()));
+
+        try {
+            $runner->createBackupData();
+            static::fail('the restic failure must be passed on');
+        } catch (RemoteLocationException $e) {
+            static::assertStringContainsString('Host key verification failed', $e->getMessage());
+            static::assertStringNotContainsString((string) $keyPath, $e->getMessage());
+        }
+
+        static::assertIsString($keyPath);
+        static::assertFileDoesNotExist($keyPath);
+        static::assertSame([], $this->credentialFiles());
     }
 
     public function testGetBackupResultsIsEmptyArrayBeforeAnyRun(): void
@@ -152,6 +288,7 @@ class FilesRunnerTest extends TestCase
         }
         $createBackup = new BackupRepositorySettings();
         $createBackup->setBackupPaths($paths);
+        $createBackup->setRepositoryPath('/tmp/muwa-repository');
 
         $client = $this->createMock(ResticBackup::class);
         $client->method('createBackup')->willReturnCallback(static function (): ResultEntity {
@@ -172,12 +309,13 @@ class FilesRunnerTest extends TestCase
             $this->createMock(PluginSettings::class),
             $createBackup,
             $this->createMock(ServicesCliOutput::class),
+            $this->createLocationConfigurator(),
             $tracker,
             $client
         ) extends FilesRunner {
-            public function __construct($l, $s, $c, $o, $t, private ResticBackup $client)
+            public function __construct($l, $s, $c, $o, $r, $t, private ResticBackup $client)
             {
-                parent::__construct($l, $s, $c, $o, $t);
+                parent::__construct($l, $s, $c, $o, $r, $t);
             }
 
             public function prepareBackupClient(bool $isJsonOutput = true): ResticBackup

@@ -151,6 +151,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\DatabaseConnectionResolver"/>
             <argument type="service" id="MuckiFacilityPlugin\Backup\Database\SkippedObjectsWriter"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator"/>
             <argument type="service" id="MuckiFacilityPlugin\BackupRun\BackupRunTracker"/>
         </service>
         <service id="MuckiFacilityPlugin\Database\DatabaseHelper">
@@ -299,7 +300,14 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\S3SecretResolver"/>
         </service>
         <service id="MuckiRestic\Service\SshProbe"/>
-        <service id="MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles">
+        <!-- per-instance file tracking: every consumer gets its own instance -->
+        <service id="MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles" shared="false">
+            <argument>%kernel.project_dir%</argument>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator">
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\SshConnectionRepository"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\S3ConnectionRepository"/>
             <argument>%kernel.project_dir%</argument>
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
         </service>
@@ -367,6 +375,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
             <argument type="service" id="muwa_backup_repository.repository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\RepositoryPasswordResolver"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\Content\BackupRepositoryChecks" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\BackupRunLogCollector"/>
@@ -471,6 +480,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\CliOutput"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator"/>
         </service>
 
         <service id="MuckiFacilityPlugin\Core\Database\Database">
@@ -540,6 +550,7 @@
             <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Helper"/>
             <argument type="service" id="event_dispatcher"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator"/>
         </service>
 
         <service id="MuckiFacilityPlugin\Subscriber\BackupRepositorySnapshotSubscriber">

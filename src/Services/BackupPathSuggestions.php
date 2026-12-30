@@ -52,10 +52,7 @@ class BackupPathSuggestions
                 return $this->failure('Repository not found.');
             }
 
-            $snapshots = $this->manageRepository->readSnapshots(
-                $repository->getRepositoryPath(),
-                $repository->getRepositoryPassword()
-            );
+            $snapshots = $this->manageRepository->readRepositorySnapshots($repository);
         } catch (\Throwable $exception) {
             // Message is deliberately not logged or returned: it could carry restic output.
             $this->logger->error('Backup path suggestions: repository could not be read', [

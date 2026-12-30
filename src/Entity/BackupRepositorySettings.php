@@ -13,6 +13,8 @@ namespace MuckiFacilityPlugin\Entity;
 
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
+use MuckiFacilityPlugin\Exception\RemoteLocationException;
 
 /**
  *
@@ -504,6 +506,19 @@ class BackupRepositorySettings
 
     public function getS3Bucket(): ?string { return $this->s3Bucket; }
     public function setS3Bucket(?string $s3Bucket): void { $this->s3Bucket = $s3Bucket; }
+
+    /**
+     * Takes location, connections and bucket of a stored repository.
+     *
+     * @throws RemoteLocationException when the stored location is unknown
+     */
+    public function setLocationFrom(BackupRepositoryEntity $repository): void
+    {
+        $this->location = RepositoryLocation::fromStored($repository->getLocationType());
+        $this->sshConnectionId = $repository->getSshConnectionId();
+        $this->s3ConnectionId = $repository->getS3ConnectionId();
+        $this->s3Bucket = $repository->getS3Bucket();
+    }
 
     /**
      * @var list<string>

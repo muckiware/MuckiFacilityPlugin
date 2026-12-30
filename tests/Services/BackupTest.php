@@ -214,6 +214,39 @@ class BackupTest extends TestCase
         static::assertSame(['*.sql'], $settings->getExcludePatterns(), 'restored for the file paths');
     }
 
+    /**
+     * Every path that builds a library client takes the location from the repository, the check included.
+     */
+    public function testPrepareCreateAndCheckBackupCarryTheLocation(): void
+    {
+        $backupRepositoryId = Uuid::randomHex();
+        $entity = CreateBackup::getBackupRepositoryEntity(BackupTypes::FILES->value, $backupRepositoryId);
+        $entity->setName('Remote');
+        $entity->setLocationType('sftp');
+        $entity->setSshConnectionId('0190a1b2c3d4e5f60718293a4b5c6d7e');
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+        $service = $this->createBackupServiceWith($backupRepository);
+
+        foreach ([$service->prepareCreateBackup($backupRepositoryId), $service->prepareCheckBackup($backupRepositoryId)] as $settings) {
+            static::assertSame(\MuckiFacilityPlugin\Core\RepositoryLocation::SFTP, $settings->getLocation());
+            static::assertSame('0190a1b2c3d4e5f60718293a4b5c6d7e', $settings->getSshConnectionId());
+        }
+    }
+
+    public function testPrepareCreateBackupRejectsAnUnknownLocation(): void
+    {
+        $backupRepositoryId = Uuid::randomHex();
+        $entity = CreateBackup::getBackupRepositoryEntity(BackupTypes::FILES->value, $backupRepositoryId);
+        $entity->setName('Broken');
+        $entity->setLocationType('ftp');
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+
+        $this->expectException(\MuckiFacilityPlugin\Exception\RemoteLocationException::class);
+        $this->createBackupServiceWith($backupRepository)->prepareCreateBackup($backupRepositoryId);
+    }
+
     private function createBackupServiceWith(
         BackupRepository $backupRepository,
         ?BackupRunnerFactory $factory = null,

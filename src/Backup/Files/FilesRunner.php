@@ -17,6 +17,7 @@ use Symfony\Component\Console\Helper\ProgressBar;
 
 use MuckiRestic\Library\Backup;
 use MuckiRestic\Entity\Result\ResultEntity;
+use MuckiRestic\Core\RepositoryLocationTypes;
 
 use MuckiFacilityPlugin\BackupRun\BackupRunTracker;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
@@ -26,6 +27,7 @@ use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Backup\BackupInterface;
 use MuckiRestic\Exception\InvalidConfigurationException;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 
 /**
  *
@@ -42,12 +44,14 @@ class FilesRunner implements BackupInterface
      * @param PluginSettings $pluginSettings
      * @param BackupRepositorySettings $createBackup
      * @param ServicesCliOutput $servicesCliOutput
+     * @param RepositoryLocationConfigurator $locationConfigurator
      */
     public function __construct(
         protected LoggerInterface $logger,
         protected PluginSettings $pluginSettings,
         protected BackupRepositorySettings $createBackup,
         protected ServicesCliOutput $servicesCliOutput,
+        protected RepositoryLocationConfigurator $locationConfigurator,
         protected ?BackupRunTracker $runTracker = null
     ) {}
 
@@ -70,6 +74,7 @@ class FilesRunner implements BackupInterface
 
     /**
      * @throws InvalidConfigurationException
+     * @throws \MuckiFacilityPlugin\Exception\RemoteLocationException
      */
     public function createBackupData(bool $isJsonOutput=true): void
     {
@@ -101,7 +106,12 @@ class FilesRunner implements BackupInterface
 
                 $this->runTracker?->pathProgress($index + 1, $totalCounter);
 
-                $createBackup = $backupClient->createBackup();
+                // credential files of remote locations exist only during this one restic call
+                $createBackup = $this->locationConfigurator->run(
+                    $backupClient,
+                    $this->createBackup,
+                    static fn (RepositoryLocationTypes $type): ResultEntity => $backupClient->createBackup($type)
+                );
                 $this->addBackupResult($createBackup);
                 $this->logger->info($createBackup->getOutput(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
             }
@@ -132,7 +142,11 @@ class FilesRunner implements BackupInterface
     public function checkBackupData(): void
     {
         $backupClient = $this->prepareBackupClient();
-        $checkBackup = $backupClient->checkBackup();
+        $checkBackup = $this->locationConfigurator->run(
+            $backupClient,
+            $this->createBackup,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $backupClient->checkBackup($type)
+        );
         $this->addBackupResult($checkBackup);
 
         $this->logger->info($checkBackup->getOutput(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
@@ -169,13 +183,13 @@ class FilesRunner implements BackupInterface
      */
     public function prepareBackupClient(bool $isJsonOutput=true): Backup
     {
-        $backupClient = Backup::create();
+        $backupClient = $this->createBackupClient();
         if($this->pluginSettings->hasOwnResticBinaryPath()) {
             $backupClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
         }
         $backupClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
         $backupClient->setRepositoryPassword($this->createBackup->getRepositoryPassword());
-        $backupClient->setRepositoryPath($this->createBackup->getRepositoryPath());
+        // the location (local path, SFTP, S3) is set per restic call by the location configurator
         $backupClient->setJsonOutput($isJsonOutput);
         $backupClient->setHostName($this->createBackup->getHostName());
         $backupClient->setExcludes($this->createBackup->getExcludePatterns());
@@ -184,5 +198,10 @@ class FilesRunner implements BackupInterface
         $backupClient->setSkipPrepareBackup(true);
 
         return $backupClient;
+    }
+
+    protected function createBackupClient(): Backup
+    {
+        return Backup::create();
     }
 }

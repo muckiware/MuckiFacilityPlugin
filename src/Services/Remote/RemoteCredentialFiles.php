@@ -32,6 +32,13 @@ class RemoteCredentialFiles
      */
     protected array $written = [];
 
+    /**
+     * Resolved secrets used together with the files of this instance (key, S3 secret), see getSecrets()
+     *
+     * @var list<string>
+     */
+    protected array $secrets = [];
+
     public function __construct(
         protected string $projectDir,
         protected SettingsInterface $settings
@@ -72,6 +79,30 @@ class RemoteCredentialFiles
         fclose($handle);
 
         return $path;
+    }
+
+    /**
+     * Remembers a resolved secret, so that error messages of the run can be sanitized with getSecrets().
+     */
+    public function addSecret(#[\SensitiveParameter] string $secret): void
+    {
+        if ($secret !== '') {
+            $this->secrets[] = $secret;
+        }
+    }
+
+    /**
+     * Values to mask in error messages (ErrorSanitizer): paths of the written files, the credential directory and
+     * the remembered secrets. Longer values come first, so a path is masked before its directory.
+     *
+     * @return list<string>
+     */
+    public function getSecrets(): array
+    {
+        $values = array_values(array_unique([...$this->written, $this->getDirectory(), ...$this->secrets]));
+        usort($values, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        return $values;
     }
 
     /**
