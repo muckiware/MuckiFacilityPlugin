@@ -26,7 +26,7 @@ Bug fixt, der auch andere Nutzer des Plugins betrifft, bumpt Version und `CHANGE
 | Von Plugin unterstuetzt | Shopware 6.6.x + 6.7.x, PHP 8.3–8.5, restic >= 0.15 |
 | CI-Matrix | PHP 8.2, MySQL 8.0, Shopware v6.6.9.0 (`.github/workflows/main.yml`) |
 | Runtime-Deps | `muckiware/restic ^1.9`, `spatie/db-dumper ^3.7`, `gabrielelana/byte-units ^0.5`, `aws/aws-sdk-php ^3.369` |
-| Git-Stand | Branch `main` (tracked `origin/main`), letzter Commit `8077d42` |
+| Git-Stand | Default-Branch `main` (tracked `origin/main`); aktuellen Branch/Commit per `git status`/`git log` pruefen, hier keinen Hash pflegen |
 
 Es gibt **keine** Storefront-Integration (Controller/Templates/JS) — nur API-Routes, Admin-Modul
 und CLI. Die `storefront.*.json`-Snippets enthalten `muwaSearch.suggest.*`-Keys aus einem anderen
@@ -65,6 +65,41 @@ selben Format und in derselben Zeitzone (des Admin-Users) wie "Letzter Backup-La
 
 Zwei Factory-Patterns tragen die ganze Fachlogik — bei neuen Backup- oder Cleanup-Typen sind
 immer drei Stellen zu aendern: Enum + Factory + Runner.
+
+### Repository-Orte (lokal, SFTP, S3)
+`muwa_backup_repository.location_type` (`Core\RepositoryLocation`: `local` | `sftp` | `s3`, Mapping auf
+`MuckiRestic\Core\RepositoryLocationTypes` `LOCAL` / `SFTP` / `AWSS3` fuer alle S3-Provider) bestimmt, wo das
+restic-Repository liegt; `repository_path` ist je nach Ort lokaler Pfad, Pfad auf dem SSH-Server oder Prefix im
+Bucket (`/` = Bucket-Wurzel). Gespeicherte Werte immer per `RepositoryLocation::fromStored()` lesen (wirft bei
+unbekanntem Wert, nie still auf `local` zurueckfallen).
+
+**`Services\Remote\RepositoryLocationConfigurator` ist der einzige Weg zu restic.** Jeder Library-Client
+(`Backup`, `Manage`, `Restore`) laeuft ueber `run($client, $repository, fn (RepositoryLocationTypes $type) => ...)`:
+setzt den Ort (lokal `setRepositoryPath()`, SFTP Host/Port/User/Pfad + Schluessel- und known_hosts-Datei, S3
+`s3:`-Adresse, Bucket, AWS-Credentials, Region mit Fallback `us-east-1`), reicht den Library-Typ an den Aufruf
+durch und raeumt im `finally` ab. Fehler externer Orte kommen als `Exception\RemoteLocationException` mit
+bereinigter Meldung (ohne `previous`): restic-Ausgabe statt Kommandozeile, Schluessel, Dateipfade,
+Credential-Verzeichnis, S3-Secret und Repository-Passwort maskiert — **erst maskieren, dann kuerzen**
+(`describeProcess()`, letzte `MAX_PROCESS_OUTPUT_LENGTH` = 800 Zeichen). Lokale Fehler gehen unveraendert durch.
+
+**Credential-Dateien pro restic-Aufruf.** `createFiles()` liefert fuer jeden Aufruf eine **neue**
+`Services\Remote\RemoteCredentialFiles`-Instanz (`<projectDir>/var/muwa-remote/`, Verzeichnis 0700, Dateien
+`key-<hex>` 0600, per `fopen('x')`); `run()` schreibt sie direkt vor dem Aufruf und ruft `release()` direkt
+danach. Nie eine Instanz ueber mehrere Aufrufe oder Laeufe teilen und nie pro Lauf statt pro Aufruf schreiben:
+`write()` raeumt Dateien aelter als `resticTimeout` + 1 h weg (`pruneStale()`, ohne Limit 24 h). SSH laeuft
+immer mit `StrictHostKeyChecking=yes` gegen die bestaetigte `host_key`-Zeile; ohne bestaetigten Host-Key
+lehnt der Configurator ab, bevor eine Datei geschrieben wird.
+
+Externe Repositories haben keinen lokalen Ordner: `BackupRepositoryEntity::hasLocalRepositoryFolder()` /
+`getLocalRepositoryPath()` (bzw. `BackupRepositorySettings::getLocalRepositoryPath()`, `null` fuer extern) statt
+`getRepositoryPath()` an alle Stellen, die das Dateisystem anfassen (Stats, Pfadregeln, Pfadvorschlaege,
+Restore-Browser). Statistik extern ueber `ManageRepository::getRepositoryRawDataSizeById()`
+(`restic stats --mode raw-data`). Init externer Repositories immer `overwrite=false`.
+`Services\Remote\RepositoryLocationValidator` prueft Ort-Eingaben (Init, Takeover): SFTP braucht eine
+Verbindung mit bestaetigtem Host-Key und einen Pfad ohne Steuerzeichen, S3 Verbindung, Bucket, Prefix und keine
+Ueberschneidung mit anderen S3-Repositories oder Spiegelzielen (beide Richtungen, segmentweise,
+`MirrorTargetValidator::findOverlap()`). Externe Repositories werden nie gespiegelt (Controller, `dispatchMirror`,
+`RepositoryMirror::loadTarget`, `muckiware:repository:upload`).
 
 ### Ergebnis-Mails (Flow Builder)
 `BackupExecution::executeTracked()` startet zu Beginn den `Services\BackupRunLogCollector` und ruft im `finally`
@@ -295,6 +330,8 @@ Alle Tabellen kommen aus `src/Migration/`, DAL-Registrierung per `shopware.entit
 | `muwa_backup_repository_stats` | Historie der Repository-Statistik je Backup-Lauf (Rohwerte in Bytes/Anzahl), `backup_duration` = Laufzeit des Backup-Laufs in Sekunden (`Migration1795093023`, NULL bei Stats ausserhalb eines Laufs) | n:1 Repository |
 | `muwa_database_connection` | Eigene Datenbankverbindung fuer das DB-Backup (`name`, `type`, `host`, `port`, `database_name`, `username`, `password`, `password_source`, `dump_options`, `custom_fields`), Migrationen `Migration1794470400`, `Migration1794916800` (`dump_options`) | 1:n Backup-Repositories |
 | `muwa_s3_connection` | S3-Verbindung (`name`, `provider` aws/minio/ceph/other, `endpoint`, `region`, `access_key_id`, `secret_access_key`, `secret_source`, `custom_fields`), Migration `Migration1794830400` | 1:n Backup-Repositories (`ON DELETE RESTRICT`) |
+| `muwa_ssh_connection` | SSH-Verbindung (`name`, `host`, `port` Default 22, `username`, `private_key` LongText, `private_key_source` encrypted/env/file, `host_key` bestaetigte known_hosts-Zeile(n), `host_key_fingerprint` SHA256 nur zur Anzeige, `custom_fields`), Migration `Migration1798300000` | 1:n Backup-Repositories (`ON DELETE RESTRICT`) |
+| `muwa_backup_repository.location_type` / `ssh_connection_id` / `s3_connection_id` / `s3_bucket` | Ort des Repositories (`local` Default, `sftp`, `s3`), Migration `Migration1798303600`; `s3_connection_id` ist bewusst getrennt von `mirror_s3_connection_id` | n:1 SSH-Verbindung, n:1 S3-Verbindung (beide `ON DELETE RESTRICT`) |
 | `muwa_backup_repository_uploads` | Historie der Spiegel-Laeufe (`status`, `trigger_source`, `bucket`, `prefix`, `s3_connection_name`, Zeiten, `files_uploaded/deleted/unchanged`, `bytes_uploaded`, `message`) | n:1 Repository (`ON DELETE CASCADE`) |
 | `muwa_backup_repository.mirror_s3_connection_id` / `mirror_s3_bucket` / `mirror_s3_prefix` | Spiegelziel je Repository, NULL = keine Spiegelung | n:1 S3-Verbindung |
 
@@ -312,6 +349,12 @@ Grund: Die Spiegelung loescht remote; sonst koennte ein Nutzer mit `update`-Rech
 fremden Bucket umbiegen und die gespeicherten Zugangsdaten dorthin schicken (analog `muwa_database_connection`).
 `secret_access_key` / `secret_source` sind nie `ApiAware`.
 
+Alle Felder von `muwa_ssh_connection` und die vier Ort-Spalten von `muwa_backup_repository` sind ebenfalls
+`WriteProtected(SYSTEM_SCOPE)`: Geschrieben wird nur ueber `SshConnectionController::save`
+(`Services\Content\SshConnectionRepository::save()`) bzw. Init/Takeover (`BackupRepository::createBackupRepository()`).
+`private_key` / `private_key_source` sind nie `ApiAware`. Aendern sich Host, Port oder User, verlangt `save()`
+den Schluessel neu und loescht den bestaetigten Host-Key, sofern keiner mitgeschickt wird.
+
 Plain-PHP-Structs (kein DAL) in `src/Entity/`: `BackupRepositorySettings` (das zentrale DTO, wird
 von `CreateBackupMessage` geerbt), `BackupPathEntity`, `ForgetTypes`, `RepositoryInitInputs`,
 `CreateBackupEntity`.
@@ -323,13 +366,13 @@ Registrierung per Attribut, eingelesen ueber `Resources/config/routes.xml`.
 | Route | Controller | Admin-Aufrufer |
 |---|---|---|
 | `POST /api/_action/muwa/backup/process` | `BackupController` | Detail-Seite, Button "Start backup" |
-| `POST /api/_action/muwa/backup/repository/init` | `InitBackupRepositoryController` | Create-Seite |
+| `POST /api/_action/muwa/backup/repository/init` | `InitBackupRepositoryController` | Create-Seite; optional `locationType`/`sshConnectionId`/`s3ConnectionId`/`s3Bucket` (`RepositoryLocationValidator`), Fehler 400 `MUWA_INVALID_REPOSITORY_LOCATION` bzw. `MUWA_REMOTE_TARGET_OVERLAP` (`meta.repositoryName`); Init immer ohne overwrite |
 | `POST /api/_action/muwa/restore/process` | `RestoreSnapshotController` | Detail-Seite, Snapshot-Tab |
 | `POST /api/_action/muwa/manage/snapshots` | `ManageController::getSnapshots` | — |
 | `POST /api/_action/muwa/remove/snapshots` | `ManageController::removeSnapshots` | Snapshot-Tab |
 | `GET /api/_action/muwa/repository/stats/{id}` | `ManageController::getRepositoryStats` | — (live `restic stats`, von der Administration nicht mehr aufgerufen; siehe Repository-Status-Tab) |
 | `POST /api/_action/muwa/filesystem/directories` | `FilesystemController::listDirectories` | Ordner-Browser (Pfad-Felder), ACL `muwa_backup_repository:update` |
-| `POST /api/_action/muwa/filesystem/check-dump-path` | `FilesystemController::checkDumpPath` | Live-Warnung am Dump-Pfad, ACL `muwa_backup_repository:update` |
+| `POST /api/_action/muwa/filesystem/check-dump-path` | `FilesystemController::checkDumpPath` | Live-Warnung am Dump-Pfad, ACL `muwa_backup_repository:update`; optional `locationType` (extern: Repository-Pfad zaehlt nicht als lokaler Pfad) |
 | `POST /api/_action/muwa/restore/directory` | `RestoreDirectoryController::directory` | Snapshot-Tab, Komponente `muwa-restore-directory-tree`, ACL `muwa_backup_repository:restore` |
 | `POST /api/_action/muwa/restore/download/prepare` | `RestoreDirectoryController::downloadPrepare` | wie oben; stellt ein Einmal-Token aus, ACL `muwa_backup_repository:restore` |
 | `POST /api/_action/muwa/restore/delete` | `RestoreDirectoryController::delete` | wie oben, Link "Löschen" je Dump mit Bestaetigungs-Modal; loescht nur Dumps (keine Symlinks) und raeumt leer gewordene Elternordner bis exkl. Restore-Root auf, ACL `muwa_backup_repository:restore` |
@@ -338,7 +381,10 @@ Registrierung per Attribut, eingelesen ueber `Resources/config/routes.xml`.
 | `POST /api/_action/muwa/database-connection/test` | `DatabaseConnectionController::testConnection` | Button "Verbindung pruefen", ACL `muwa_database_connection:update`; ungueltige Felder 400 `MUWA_INVALID_DATABASE_CONNECTION`; Passwortprobleme (fehlt, Zeilenumbruch, Ziel geaendert ohne Passwort) und Verbindungsfehler HTTP 200 mit `success=false` |
 | `POST /api/_action/muwa/s3-connection/save` | `S3ConnectionController::save` | S3-Verbindungen-Tab, ACL `muwa_s3_connection:update` (Neuanlage zusaetzlich `:create`, im Controller geprueft); ungueltige Felder 400 `MUWA_INVALID_S3_CONNECTION`, fehlendes Recht `MUWA_MISSING_PRIVILEGE` |
 | `POST /api/_action/muwa/s3-connection/test` | `S3ConnectionController::testConnection` | Button "Verbindung pruefen", ACL `muwa_s3_connection:update`; Verbindungsfehler HTTP 200 mit `success=false` |
-| `PUT /api/_action/muwa/backup/{backupRepositoryId}/mirror` | `BackupRepositoryMirrorController::update` | Detail-Seite, Abschnitt S3-Spiegelung, ACL `muwa_backup_repository:update`; 400 `MUWA_INVALID_ID`, `MUWA_INVALID_MIRROR_TARGET`, `MUWA_MIRROR_TARGET_OVERLAP` (Ueberschneidung mit Ziel eines anderen Repositories), 404 unbekanntes Repository, 204 bei Erfolg; einziger Schreibweg der `mirror_s3_*`-Felder |
+| `POST /api/_action/muwa/ssh-connection/save` | `SshConnectionController::save` | SSH-Verbindungen-Tab, ACL `muwa_ssh_connection:update` (Neuanlage zusaetzlich `:create`, im Controller geprueft); ungueltige Felder 400 `MUWA_INVALID_SSH_CONNECTION`, fehlendes Recht 403 `MUWA_MISSING_PRIVILEGE`; speichert die bestaetigte `hostKey`-Zeile |
+| `POST /api/_action/muwa/ssh-connection/scan-host-key` | `SshConnectionController::scanHostKey` | Button "Host-Key abrufen", ACL `muwa_ssh_connection:update`; liefert `{success:true, keys:[{type,line,fingerprint}]}` ueber `SshProbe::scanHostKeys()`, speichert nichts; Fehler HTTP 200 `{success:false,message,keys:[]}` |
+| `POST /api/_action/muwa/ssh-connection/test` | `SshConnectionController::testConnection` | Button "Verbindung prüfen", ACL `muwa_ssh_connection:update`; strikte Host-Key-Pruefung, Antwort `{success,message,hostKeyMismatch}` (HTTP 200 auch bei Fehler, Meldung bereinigt) |
+| `PUT /api/_action/muwa/backup/{backupRepositoryId}/mirror` | `BackupRepositoryMirrorController::update` | Detail-Seite, Abschnitt S3-Spiegelung, ACL `muwa_backup_repository:update`; 400 `MUWA_INVALID_ID`, `MUWA_INVALID_MIRROR_TARGET`, `MUWA_MIRROR_TARGET_OVERLAP` (Ueberschneidung mit Ziel eines anderen Repositories), 404 unbekanntes Repository, 204 bei Erfolg; einziger Schreibweg der `mirror_s3_*`-Felder; externe Repositories (SFTP/S3) 400 `MUWA_INVALID_MIRROR_TARGET` |
 | `GET /api/_action/muwa/restic/info` | `ResticController::getInfo` | Plugin-Konfiguration, Komponente `muwa-restic-binary-info`, ACL `system_config:read` |
 | `POST /api/_action/muwa/backup/repository/takeover` | `TakeoverBackupRepositoryController::takeover` | Modal `muwa-backup-repository-add-modal` (Liste, "Repository hinzufuegen"), ACL `muwa_backup_repository:create`; Optional `locationType`/`sshConnectionId`/`s3ConnectionId`/`s3Bucket` fuer SFTP/S3 (dann kein Ordner-Check, Duplikat = Typ+Verbindung+Bucket+Pfad, S3-Ueberschneidung `MUWA_TAKEOVER_TARGET_OVERLAP`); Fehler 400 `{errors:[{code,detail,meta}]}` mit `MUWA_TAKEOVER_*` (u.a. `MUWA_TAKEOVER_INVALID_INPUT` fuer ungueltige Id; `MUWA_TAKEOVER_SAVE_FAILED` bei DB-Fehlern; `MUWA_TAKEOVER_ACCESS_FAILED` traegt die restic-Ausgabe in `meta.detail`); `MUWA_INVALID_ID` kommt nur von path-suggestions |
 | `POST /api/_action/muwa/backup/repository/path-suggestions` | `TakeoverBackupRepositoryController::pathSuggestions` | Detail-Seite, Tab Konfiguration (Pfad-Vorschlaege), ACL `muwa_backup_repository:update` |
@@ -514,6 +560,12 @@ ddev exec "cd custom/static-plugins/MuckiFacilityPlugin && /var/www/html/vendor/
 Integrationstests, die eine laufende Shopware-Instanz und ein reales restic-Binary brauchen
 (`tests/Integration/BackupRepositoryTest.php`, Helfer in `tests/TestCaseBase/`).
 Integrationstests schreiben nach `var/` und legen dort echte Repositories an.
+`tests/Integration/RemoteSftpRepositoryTest.php` faehrt Init → Backup → Snapshots → Restore → forget eines
+SFTP-Repositories mit echtem restic; ssh ersetzen die Fake-Skripte der Library
+(`vendor/muckiware/restic/tests/Fixtures/sftp|sshprobe/ssh`, per `PATH` davor). Der Lifecycle-Test braucht
+`sftp-server` (Paket `openssh-sftp-server`, in ddev `webimage_extra_packages`) und wird sonst uebersprungen; der
+Test mit falschem Host-Key braucht nur restic. `tests/Schedule/RemoteFailureMessageSafetyTest.php` prueft
+dieselbe Meldungs-Sicherheit ohne restic.
 
 ## Auffaelligkeiten
 
@@ -640,6 +692,10 @@ muckiware/facility-plugin 6.8` laufen lassen — dort fallen die `sw-*`-Wrapper 
 - S3-Secrets (`secret_access_key`): nie loggen, nie in Exceptions, API-Antworten, Messages, Historie oder
   Event-Daten (`ErrorSanitizer` nutzen). Einschraenkungen fuer `env` (`MUWA_S3_`) und `file` (`var/secrets/`)
   nicht aufweichen; `plain` gibt es nicht.
+- SSH-Schluessel (`private_key`): nie loggen, nie in Exceptions, API-Antworten, Messages, Historie oder
+  Event-Daten; Pfade unter `var/muwa-remote/` ebenso wenig. Einschraenkungen fuer `env` (`MUWA_SSH_`) und `file`
+  (`var/secrets/`) nicht aufweichen, kein `plain`, keine Schluessel mit Passphrase, nie ohne bestaetigten
+  Host-Key verbinden.
 - S3-Loeschschutz (siehe Architektur) nie abschwaechen. `RepositoryMirror` ist die einzige Stelle, die
   remote loescht; keine zweite Loesch-Stelle anlegen. Neue Mirror-Felder `WriteProtected(SYSTEM_SCOPE)` halten.
 - Bekannte Falle: der erste Admin-Build nach dem Hinzufuegen von Entities kann
@@ -650,7 +706,10 @@ muckiware/facility-plugin 6.8` laufen lassen — dort fallen die `sw-*`-Wrapper 
   `RENAME TABLE`-Umbau atomar, `removeOldTableItems()` loescht aber weiterhin direkt und ohne
   Rueckfrage aus der Live-Tabelle.
 - restic-Aufrufe laufen ausschliesslich ueber `muckiware/restic` (`Backup`, `Manage`, `Restore`)
-  — keine eigenen `Process`/`exec`-Aufrufe hinzufuegen. Jeder neu erzeugte Client bekommt
+  — keine eigenen `Process`/`exec`-Aufrufe hinzufuegen (auch ssh/ssh-keyscan nur ueber `MuckiRestic\Service\SshProbe`).
+  **Alle restic-Clients laufen ueber `RepositoryLocationConfigurator::run()`**, auch fuer lokale Repositories;
+  nie selbst `setRepositoryPath()`/`setSftp*()` auf einem Client setzen. Credential-Dateien gibt es nur pro
+  restic-Aufruf ueber `createFiles()`/`run()` (neue Instanz je Aufruf, `release()` im `finally`). Jeder neu erzeugte Client bekommt
   `setProcessTimeout($this->pluginSettings->getResticTimeout())`, sonst gilt der Library-Default von
   3600 s (`resticTimeout`, Minuten, 0 = `null` = kein Limit; die Library lehnt 0 ab). Ein Idle-Timeout
   ist bewusst nicht gesetzt: alle Backup-Wege laufen ueber `BackupExecution` mit `createBackup(..., false)`,
