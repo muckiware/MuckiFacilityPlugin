@@ -265,4 +265,53 @@ class RepositoryLocationConfiguratorTest extends TestCase
             self::assertSame($error, $e);
         }
     }
+
+    /**
+     * Review Focus 1: restic's error text must reach run status and mail, even behind a long SFTP command line.
+     */
+    public function testRunKeepsTheResticErrorOutputBehindALongCommandLine(): void
+    {
+        $configurator = $this->createLocationConfigurator(self::sshConnection());
+        $client = Backup::create();
+
+        try {
+            $configurator->run($client, $this->settings(RepositoryLocation::SFTP), static function () use ($client): void {
+                $keyPath = (string) $client->getSftpPrivateKeyPath();
+                $excludes = array_map(static fn (int $i): string => '--exclude=/var/www/html/some/long/path/' . $i, range(1, 40));
+                $process = new \Symfony\Component\Process\Process([
+                    'sh', '-c', 'echo "subprocess ssh: Host key verification failed. key $0" >&2; exit 255',
+                    $keyPath,
+                    '--option=sftp.args=-i "' . $keyPath . '" -o StrictHostKeyChecking=yes',
+                    ...$excludes,
+                ]);
+                $process->run();
+                throw new \Symfony\Component\Process\Exception\ProcessFailedException($process);
+            });
+            self::fail('the error must be passed on');
+        } catch (RemoteLocationException $e) {
+            self::assertStringStartsWith('restic failed with exit code 255: ', $e->getMessage());
+            self::assertStringContainsString('Host key verification failed', $e->getMessage());
+            self::assertStringNotContainsString('muwa-remote', $e->getMessage());
+            self::assertStringNotContainsString('--exclude', $e->getMessage(), 'no command line');
+        }
+        self::assertSame([], $this->credentialFiles());
+    }
+
+    public function testRunDescribesATimedOutResticProcess(): void
+    {
+        $configurator = $this->createLocationConfigurator(null, self::s3Connection());
+
+        try {
+            $configurator->run(Backup::create(), $this->settings(RepositoryLocation::S3), static function (): void {
+                $process = new \Symfony\Component\Process\Process(['sh', '-c', 'echo "waiting with s3-secret-value" >&2; sleep 5']);
+                $process->setTimeout(0.5);
+                $process->run();
+            });
+            self::fail('the timeout must be passed on');
+        } catch (RemoteLocationException $e) {
+            self::assertStringStartsWith('restic timed out after 0.5 seconds', $e->getMessage());
+            self::assertStringContainsString('waiting with ***', $e->getMessage());
+            self::assertStringNotContainsString(self::S3_SECRET, $e->getMessage());
+        }
+    }
 }

@@ -13,6 +13,9 @@ namespace MuckiFacilityPlugin\Services\Remote;
 
 use MuckiRestic\Core\RepositoryLocationTypes;
 use MuckiRestic\Library\Configuration;
+use Symfony\Component\Process\Exception\ProcessFailedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Core\RepositoryLocation;
@@ -36,6 +39,11 @@ class RepositoryLocationConfigurator
      * restic needs a region for S3, MinIO & co. accept any (same default as the mirror S3 client)
      */
     public const DEFAULT_S3_REGION = 'us-east-1';
+
+    /**
+     * restic's own error is at the end of its output; this many characters are kept (ErrorSanitizer cuts at 1000)
+     */
+    public const MAX_PROCESS_OUTPUT_LENGTH = 800;
 
     public function __construct(
         protected SshConnectionRepository $sshConnectionRepository,
@@ -101,11 +109,54 @@ class RepositoryLocationConfigurator
                 throw $e;
             }
             throw new RemoteLocationException(
-                ErrorSanitizer::sanitize($e, ...$files->getSecrets(), ...self::passwordOf($repository))
+                self::sanitize($e, [...$files->getSecrets(), ...self::passwordOf($repository)])
             );
         } finally {
             $files->release();
         }
+    }
+
+    /**
+     * Failed or timed out restic processes are described by exit code and restic's error output instead of the
+     * exception message: that one starts with the full command line (ssh options, excludes, paths), and the cut of
+     * ErrorSanitizer would drop the actual error ("Host key verification failed", "repository is already locked").
+     *
+     * @param list<string> $secrets
+     */
+    protected static function sanitize(\Throwable $error, array $secrets): string
+    {
+        $process = match (true) {
+            $error instanceof ProcessTimedOutException, $error instanceof ProcessFailedException => $error->getProcess(),
+            default => null,
+        };
+        if ($process === null) {
+            return ErrorSanitizer::sanitize($error, ...$secrets);
+        }
+
+        $description = new \RuntimeException(self::describeProcess($process, $error));
+        $message = ErrorSanitizer::sanitize($description, ...$secrets);
+        $prefix = \RuntimeException::class . ': ';
+
+        return str_starts_with($message, $prefix) ? substr($message, strlen($prefix)) : $message;
+    }
+
+    protected static function describeProcess(Process $process, \Throwable $error): string
+    {
+        if ($error instanceof ProcessTimedOutException) {
+            $summary = sprintf('restic timed out after %s seconds', (string) $error->getExceededTimeout());
+        } else {
+            $summary = sprintf('restic failed with exit code %s', (string) $process->getExitCode());
+        }
+
+        $output = trim($process->isStarted() ? $process->getErrorOutput() : '');
+        if ($output === '' && $process->isStarted()) {
+            $output = trim($process->getOutput());
+        }
+        if (mb_strlen($output) > self::MAX_PROCESS_OUTPUT_LENGTH) {
+            $output = '...' . mb_substr($output, -self::MAX_PROCESS_OUTPUT_LENGTH);
+        }
+
+        return $output === '' ? $summary : $summary . ': ' . $output;
     }
 
     /**

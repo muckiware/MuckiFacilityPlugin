@@ -208,7 +208,8 @@ class ManageRepository
     /**
      * Runs `restic unlock`: removes stale locks only, locks of running restic processes stay.
      *
-     * @throws \RuntimeException when the repository is unknown; process failures are passed through
+     * @throws \RuntimeException when the repository is unknown; local process failures are passed through,
+     *         failures of remote repositories arrive as RemoteLocationException with a sanitized message
      */
     public function unlockRepository(string $backupRepositoryId): void
     {
@@ -262,7 +263,8 @@ class ManageRepository
      * Reads the snapshot list of a stored repository at its location (local, SFTP, S3) without taking a lock.
      *
      * @return array<int, mixed>
-     * @throws \RuntimeException when the output is not a JSON list; process failures are passed through
+     * @throws \RuntimeException when the output is not a JSON list; local process failures are passed through,
+     *         failures of remote repositories arrive as RemoteLocationException with a sanitized message
      */
     public function readRepositorySnapshots(BackupRepositoryEntity $backupRepository): array
     {
