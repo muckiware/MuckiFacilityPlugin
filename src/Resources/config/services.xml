@@ -43,6 +43,14 @@
                 <argument type="service" id="service_container"/>
             </call>
         </service>
+        <service id="MuckiFacilityPlugin\Controller\SshConnectionController" public="true">
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\SshConnectionRepository"/>
+            <argument type="service" id="MuckiRestic\Service\SshProbe"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
         <service id="MuckiFacilityPlugin\Controller\InitBackupRepositoryController" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\DatabaseConnectionRepository"/>
@@ -289,6 +297,20 @@
         <service id="MuckiFacilityPlugin\Services\Content\S3ConnectionRepository">
             <argument type="service" id="muwa_s3_connection.repository"/>
             <argument type="service" id="MuckiFacilityPlugin\Services\Content\S3SecretResolver"/>
+        </service>
+        <service id="MuckiRestic\Service\SshProbe"/>
+        <service id="MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles">
+            <argument>%kernel.project_dir%</argument>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Settings"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Services\Content\SshKeyResolver">
+            <argument type="service" id="MuckiFacilityPlugin\Services\Crypto\SecretCipher"/>
+            <argument type="service" id="Symfony\Component\HttpKernel\KernelInterface"/>
+        </service>
+        <service id="MuckiFacilityPlugin\Services\Content\SshConnectionRepository">
+            <argument type="service" id="muwa_ssh_connection.repository"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\SshKeyResolver"/>
+            <argument type="service" id="MuckiRestic\Service\SshProbe"/>
         </service>
         <service id="MuckiFacilityPlugin\Services\Mirror\S3ClientFactory"/>
         <service id="MuckiFacilityPlugin\Services\Mirror\MirrorTargetValidator">
