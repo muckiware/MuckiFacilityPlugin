@@ -183,10 +183,6 @@ class BackupPathSuggestions
     }
 
     /**
-     * Typed entity properties stay uninitialized when the column is NULL (a taken-over repository
-     * has no restore path), so read them without triggering an \Error.
-     */
-    /**
      * Remote repositories (SFTP/S3) have no local folder to protect: null, like an unset path.
      */
     protected function readLocalRepositoryPath(BackupRepositoryEntity $repository): ?string
@@ -199,6 +195,10 @@ class BackupPathSuggestions
         return $this->readProperty($repository, 'repositoryPath');
     }
 
+    /**
+     * Typed entity properties stay uninitialized when the column is NULL (a taken-over repository
+     * has no restore path), so read them without triggering an \Error.
+     */
     protected function readProperty(BackupRepositoryEntity $repository, string $property): ?string
     {
         try {

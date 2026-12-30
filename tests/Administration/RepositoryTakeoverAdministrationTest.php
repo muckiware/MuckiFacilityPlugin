@@ -11,6 +11,7 @@ final class RepositoryTakeoverAdministrationTest extends TestCase
 
     private const ERROR_CODES = [
         'MUWA_TAKEOVER_INVALID_INPUT',
+        'MUWA_TAKEOVER_INVALID_LOCATION',
         'MUWA_TAKEOVER_INVALID_RESTORE_PATH',
         'MUWA_TAKEOVER_PATH_NOT_FOUND',
         'MUWA_TAKEOVER_NOT_A_REPOSITORY',

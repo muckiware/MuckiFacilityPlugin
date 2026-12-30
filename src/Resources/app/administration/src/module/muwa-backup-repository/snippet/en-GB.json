@@ -424,6 +424,7 @@
       "successMessage": "{count} snapshots taken over. Please complete the configuration.",
       "errors": {
         "MUWA_TAKEOVER_INVALID_INPUT": "Path or password is invalid.",
+        "MUWA_TAKEOVER_INVALID_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
         "MUWA_TAKEOVER_INVALID_RESTORE_PATH": "The restore path is empty or not allowed. It must not overlap with the repository or dump path and must not be a project or system folder.",
         "MUWA_TAKEOVER_PATH_NOT_FOUND": "The path does not exist or is not readable.",
         "MUWA_TAKEOVER_NOT_A_REPOSITORY": "There is no restic repository at this path.",
@@ -434,7 +435,6 @@
         "MUWA_TAKEOVER_SAVE_FAILED": "The repository could not be saved.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "The snapshots could not be taken over. Nothing was saved.",
         "MUWA_TAKEOVER_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
-        "MUWA_INVALID_REPOSITORY_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
         "MUWA_REMOTE_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
         "unknown": "The takeover failed."
       },

@@ -184,7 +184,7 @@ class RepositoryTakeover
                     $e
                 );
             }
-            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $e->getMessage(), [], $e);
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_LOCATION, $e->getMessage(), [], $e);
         }
     }
 
@@ -206,7 +206,7 @@ class RepositoryTakeover
             default => null,
         };
         if ($invalid !== null) {
-            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $invalid);
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_LOCATION, $invalid);
         }
     }
 
@@ -255,7 +255,7 @@ class RepositoryTakeover
         try {
             $path = $this->directoryBrowser->normalizeRepositoryPath($repositoryPath);
         } catch (InvalidBrowsePathException $e) {
-            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, $e->getMessage(), [], $e);
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_LOCATION, $e->getMessage(), [], $e);
         }
         if (mb_strlen($path) > self::MAX_PATH_LENGTH) {
             throw new RepositoryTakeoverException(

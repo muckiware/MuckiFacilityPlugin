@@ -312,6 +312,22 @@ KEY;
         self::assertSame([], glob($this->projectDir . '/var/muwa-remote/*'));
     }
 
+    public function testExceptionMessageNeverContainsTempPaths(): void
+    {
+        $this->probe->method('testConnection')->willReturnCallback(
+            static function (string $h, ?int $p, string $u, string $keyPath, string $knownHostsPath): SshProbeResult {
+                throw new \RuntimeException('cannot read ' . $keyPath . ' or ' . $knownHostsPath);
+            }
+        );
+
+        $response = $this->controller->testConnection(new RequestDataBag($this->input()));
+
+        $content = (string) $response->getContent();
+        self::assertFalse($this->decode($response)['success']);
+        self::assertStringNotContainsString('muwa-remote', $content);
+        self::assertStringNotContainsString($this->projectDir, $content);
+    }
+
     public function testTestRouteRequiresConfirmedHostKey(): void
     {
         $this->probe->expects(self::never())->method('testConnection');

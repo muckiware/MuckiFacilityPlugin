@@ -88,10 +88,12 @@ final class RemoteRepositoryLocationAdministrationTest extends TestCase
 
             self::assertArrayHasKey('MUWA_TAKEOVER_TARGET_OVERLAP', $root['takeover']['errors']);
             self::assertStringContainsString('{repositoryName}', $root['takeover']['errors']['MUWA_TAKEOVER_TARGET_OVERLAP']);
+            self::assertArrayHasKey('MUWA_TAKEOVER_INVALID_LOCATION', $root['takeover']['errors'], $language);
+            self::assertArrayNotHasKey('MUWA_INVALID_REPOSITORY_LOCATION', $root['takeover']['errors'], $language);
             foreach (['MUWA_INVALID_REPOSITORY_LOCATION', 'MUWA_REMOTE_TARGET_OVERLAP'] as $code) {
                 self::assertArrayHasKey($code, $root['create']['errors'], $language);
-                self::assertArrayHasKey($code, $root['takeover']['errors'], $language);
             }
+            self::assertArrayHasKey('MUWA_REMOTE_TARGET_OVERLAP', $root['takeover']['errors'], $language);
             self::assertStringContainsString('{repositoryName}', $root['create']['errors']['MUWA_REMOTE_TARGET_OVERLAP']);
             self::assertArrayHasKey('location', $root);
         }

@@ -27,11 +27,6 @@ Component.register('muwa-backup-repository-create', {
                 { value: 'completeDatabaseSingleFile', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSingleFile') },
                 { value: 'completeDatabaseSeparateFiles', label: this.$tc('muwa-backup-repository.general.types.completeDatabaseSeparateFiles') }
             ],
-            locations: [
-                { value: 'local', label: this.$t('muwa-backup-repository.location.local') },
-                { value: 'sftp', label: this.$t('muwa-backup-repository.location.sftp') },
-                { value: 's3', label: this.$t('muwa-backup-repository.location.s3') }
-            ],
             processSuccess: false,
             httpClient: null,
             requestInitRepository: '/_action/muwa/backup/repository/init'
@@ -88,15 +83,18 @@ Component.register('muwa-backup-repository-create', {
         },
 
         /**
-         * Options for the database dump type select.
+         * Options for the repository location select. Computed (not data) so the labels
+         * follow the admin language: data() runs before the locale messages are merged.
          *
          * Both key sets are supplied on purpose: up to 6.6 sw-select-field renders
          * sw-select-field-deprecated, which reads `id` and `name`, whereas from 6.7
          * on it renders mt-select, which reads `value` and `label`.
          */
         locationOptions() {
-            return this.locations.map((option) => {
-                return { id: option.value, name: option.label, value: option.value, label: option.label };
+            return ['local', 'sftp', 's3'].map((value) => {
+                const label = this.$t(`muwa-backup-repository.location.${value}`);
+
+                return { id: value, name: label, value, label };
             });
         },
 

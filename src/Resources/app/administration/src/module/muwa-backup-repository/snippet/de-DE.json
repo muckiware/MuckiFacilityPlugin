@@ -424,6 +424,7 @@
       "successMessage": "{count} Snapshots übernommen. Bitte ergänze die Konfiguration.",
       "errors": {
         "MUWA_TAKEOVER_INVALID_INPUT": "Pfad oder Passwort ist ungültig.",
+        "MUWA_TAKEOVER_INVALID_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
         "MUWA_TAKEOVER_INVALID_RESTORE_PATH": "Der Restore-Pfad ist leer oder nicht zulässig. Er darf sich nicht mit dem Repository- oder Dump-Pfad überschneiden und kein Projekt- oder Systemordner sein.",
         "MUWA_TAKEOVER_PATH_NOT_FOUND": "Der Pfad existiert nicht oder ist nicht lesbar.",
         "MUWA_TAKEOVER_NOT_A_REPOSITORY": "Unter diesem Pfad liegt kein restic-Repository.",
@@ -434,7 +435,6 @@
         "MUWA_TAKEOVER_SAVE_FAILED": "Das Repository konnte nicht gespeichert werden.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "Die Snapshots konnten nicht übernommen werden. Es wurde nichts gespeichert.",
         "MUWA_TAKEOVER_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
-        "MUWA_INVALID_REPOSITORY_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
         "MUWA_REMOTE_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
         "unknown": "Die Übernahme ist fehlgeschlagen."
       },

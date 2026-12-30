@@ -537,7 +537,7 @@ class RepositoryTakeoverTest extends TestCase
     }
 
     #[DataProvider('invalidIdProvider')]
-    public function testInvalidConnectionIdIsInvalidInputWithoutLookup(RemoteTarget $remote, string $message): void
+    public function testInvalidConnectionIdIsInvalidLocationWithoutLookup(RemoteTarget $remote, string $message): void
     {
         $this->backupRepository->expects(static::never())->method('findByLocation');
         $this->manageRepository->expects(static::never())->method('readSnapshots');
@@ -546,7 +546,7 @@ class RepositoryTakeoverTest extends TestCase
             $this->takeover->takeover(Uuid::randomHex(), '/srv/x', 'pw', $this->restorePath, $remote);
             static::fail('expected invalid input');
         } catch (RepositoryTakeoverException $e) {
-            static::assertSame(RepositoryTakeoverException::INVALID_INPUT, $e->getErrorCode());
+            static::assertSame(RepositoryTakeoverException::INVALID_LOCATION, $e->getErrorCode());
             static::assertSame($message, $e->getMessage());
         }
     }
@@ -567,7 +567,7 @@ class RepositoryTakeoverTest extends TestCase
         }
     }
 
-    public function testInvalidLocationIsInvalidInput(): void
+    public function testInvalidLocationIsReportedWithLocationCode(): void
     {
         $remote = new RemoteTarget(RepositoryLocation::SFTP, 'nope');
         $this->locationValidator->method('validate')
@@ -577,7 +577,7 @@ class RepositoryTakeoverTest extends TestCase
             $this->takeover->takeover(Uuid::randomHex(), '/srv/x', 'pw', $this->restorePath, $remote);
             static::fail('expected invalid input');
         } catch (RepositoryTakeoverException $e) {
-            static::assertSame(RepositoryTakeoverException::INVALID_INPUT, $e->getErrorCode());
+            static::assertSame(RepositoryTakeoverException::INVALID_LOCATION, $e->getErrorCode());
             static::assertSame('Unknown SSH connection', $e->getMessage());
         }
     }

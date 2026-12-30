@@ -14,6 +14,8 @@ namespace MuckiFacilityPlugin\Exception;
 class RepositoryTakeoverException extends \RuntimeException
 {
     public const INVALID_INPUT = 'MUWA_TAKEOVER_INVALID_INPUT';
+    /** SFTP/S3 location rejected (unknown connection, host key not confirmed, invalid bucket), detail = reason */
+    public const INVALID_LOCATION = 'MUWA_TAKEOVER_INVALID_LOCATION';
     public const INVALID_RESTORE_PATH = 'MUWA_TAKEOVER_INVALID_RESTORE_PATH';
     public const PATH_NOT_FOUND = 'MUWA_TAKEOVER_PATH_NOT_FOUND';
     public const NOT_A_REPOSITORY = 'MUWA_TAKEOVER_NOT_A_REPOSITORY';

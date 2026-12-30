@@ -159,7 +159,8 @@ class SshConnectionController extends AbstractController
             return $this->failure(ErrorSanitizer::sanitize(
                 $exception,
                 $key,
-                is_string($input['privateKey'] ?? null) ? $input['privateKey'] : ''
+                is_string($input['privateKey'] ?? null) ? $input['privateKey'] : '',
+                ...$this->credentialFiles->getSecrets()
             ));
         } finally {
             $this->credentialFiles->release();
