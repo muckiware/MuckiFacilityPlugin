@@ -17,6 +17,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityIdTrait;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Entity\ForgetTypes;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleEntity;
@@ -587,6 +588,24 @@ class BackupRepositoryEntity extends Entity
     protected ?string $s3Bucket = null;
 
     public function getLocationType(): string { return $this->locationType; }
+
+    /**
+     * Everything but a known local location counts as "no local folder" (unknown values must never be handed to the
+     * local path rules or the file system).
+     */
+    public function hasLocalRepositoryFolder(): bool
+    {
+        return RepositoryLocation::tryFrom($this->locationType === '' ? 'local' : $this->locationType) === RepositoryLocation::LOCAL;
+    }
+
+    /**
+     * The repository path for the local path rules (Settings): only set for local repositories, null for SFTP/S3
+     * where the path lives on another host.
+     */
+    public function getLocalRepositoryPath(): ?string
+    {
+        return $this->hasLocalRepositoryFolder() ? $this->getRepositoryPath() : null;
+    }
     public function setLocationType(string $locationType): void { $this->locationType = $locationType; }
 
     public function getSshConnectionId(): ?string { return $this->sshConnectionId; }

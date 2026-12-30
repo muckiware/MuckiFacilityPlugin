@@ -369,7 +369,7 @@ class Backup
         $dbDumpPath = $this->pluginSettings->getBackupPath(
             false,
             $createBackup->getDbDumpPath(),
-            $createBackup->hasRepositoryPath() ? $createBackup->getRepositoryPath() : null,
+            $createBackup->getLocalRepositoryPath(),
             $createBackup->hasRestorePath() ? $createBackup->getRestorePath() : null
         );
         if(!$this->pluginHelper->deleteDirectory($dbDumpPath)) {

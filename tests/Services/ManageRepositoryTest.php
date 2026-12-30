@@ -445,4 +445,30 @@ class ManageRepositoryTest extends TestCase
 
         static::assertSame([RepositoryLocation::SFTP], $locations);
     }
+
+    public function testStatsOfSftpRepositoryDoNotRequireALocalFolder(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $manage = new RecordingManage();
+        $manage->output = '{"total_size": 1234}';
+
+        $service = $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()));
+
+        static::assertSame('{"total_size": 1234}', $service->getRepositoryStatsById('id'));
+        static::assertSame(RepositoryLocationTypes::SFTP, $manage->calls[0]['type']);
+    }
+
+    public function testRawDataSizeUsesRawDataModeOverSftp(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $manage = new RecordingManage();
+        $manage->output = '{"total_size": 1234, "total_file_count": 3}';
+
+        $service = $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()));
+
+        static::assertSame(1234, $service->getRepositoryRawDataSizeById('id'));
+        static::assertSame(RepositoryLocationTypes::SFTP, $manage->calls[0]['type']);
+        static::assertSame(\MuckiRestic\Core\StatsModes::RAW_DATA, $manage->getStatsMode());
+        static::assertSame([], $this->credentialFiles());
+    }
 }

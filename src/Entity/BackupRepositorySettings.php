@@ -496,6 +496,19 @@ class BackupRepositorySettings
     protected ?string $s3Bucket = null;
 
     public function getLocation(): RepositoryLocation { return $this->location; }
+
+    /**
+     * The repository path for the local path rules (Settings): only for local repositories that have a path, null
+     * for SFTP/S3 (the path lives on another host and protects nothing here).
+     */
+    public function getLocalRepositoryPath(): ?string
+    {
+        if ($this->location->isRemote() || !$this->hasRepositoryPath()) {
+            return null;
+        }
+
+        return $this->getRepositoryPath();
+    }
     public function setLocation(RepositoryLocation $location): void { $this->location = $location; }
 
     public function getSshConnectionId(): ?string { return $this->sshConnectionId; }

@@ -136,7 +136,7 @@ class RestoreDirectoryBrowser
 
         $violation = $this->settings->getRestorePathRejection(
             $restorePath,
-            $repository->getRepositoryPath(),
+            $repository->getLocalRepositoryPath(),
             $repository->getDbDumpPath()
         );
         if ($violation !== null) {
@@ -155,7 +155,7 @@ class RestoreDirectoryBrowser
         // The configured string may be a symlink: the real target must pass the same rules.
         $violation = $root === $restorePath ? null : $this->settings->getRestorePathRejection(
             $root,
-            $repository->getRepositoryPath(),
+            $repository->getLocalRepositoryPath(),
             $repository->getDbDumpPath()
         );
         if ($violation !== null) {

@@ -140,13 +140,17 @@ class DirectoryBrowser
     /**
      * @return array{rejection: ?string, writable: bool, resolvedPath: ?string}
      */
-    public function checkDumpPath(?string $dumpPath, ?string $repositoryPath, ?string $restorePath): array
+    public function checkDumpPath(?string $dumpPath, ?string $repositoryPath, ?string $restorePath, ?string $locationType = null): array
     {
         if ($dumpPath === null || trim($dumpPath) === '') {
             return ['rejection' => null, 'writable' => true, 'resolvedPath' => null];
         }
         $this->validateCharacters($dumpPath);
 
+        // SFTP/S3: the repository path is no folder of this host, it must not block any dump path
+        if ($locationType !== null && $locationType !== '' && $locationType !== 'local') {
+            $repositoryPath = null;
+        }
         $rejection = $this->settings->getOwnDumpPathRejection($dumpPath, $repositoryPath, $restorePath);
         $resolved = $this->settings->resolveDumpPathValue($dumpPath);
 

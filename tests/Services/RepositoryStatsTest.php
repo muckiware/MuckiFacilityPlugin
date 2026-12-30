@@ -329,4 +329,66 @@ class RepositoryStatsTest extends TestCase
 
         $repositoryStats->saveBackupDuration(Uuid::randomHex(), 'stats-id', 1);
     }
+
+    private function createSftpRepositoryMock(): BackupRepository
+    {
+        $entity = new BackupRepositoryEntity();
+        $entity->setRepositoryPath('/srv/restic');
+        $entity->setLocationType('sftp');
+
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+
+        return $backupRepository;
+    }
+
+    public function testRemoteRepositoryTakesTheSizeFromRawDataStatsWithoutFileSystemAccess(): void
+    {
+        $manageService = $this->createMock(ManageService::class);
+        $manageService->method('getRepositoryStatsById')->willReturn(json_encode(['total_size' => 10]));
+        $manageService->expects(static::once())->method('getRepositoryRawDataSizeById')->willReturn(2048);
+
+        $pluginHelper = $this->createMock(PluginHelper::class);
+        $pluginHelper->expects(static::never())->method('getDirectorySize');
+
+        $repositoryStats = new RepositoryStats(
+            $this->createMock(LoggerInterface::class),
+            $manageService,
+            $this->createSftpRepositoryMock(),
+            $this->createMock(BackupRepositoryChecks::class),
+            $this->createMock(BackupRepositoryStats::class),
+            $pluginHelper
+        );
+
+        $collected = $repositoryStats->collect(Uuid::randomHex());
+
+        static::assertSame(2048, $collected['fileSystemSize']);
+        static::assertSame(10, $collected['totalSize']);
+    }
+
+    public function testUnreachableRemoteYieldsNullSizeButSavesStats(): void
+    {
+        $manageService = $this->createMock(ManageService::class);
+        $manageService->method('getRepositoryStatsById')->willReturn('');
+        $manageService->method('getRepositoryRawDataSizeById')->willThrowException(
+            new \MuckiFacilityPlugin\Exception\RemoteLocationException('restic failed with exit code 1: unreachable')
+        );
+
+        $backupRepositoryStats = $this->createMock(BackupRepositoryStats::class);
+        $backupRepositoryStats->expects(static::once())->method('saveNewStats')
+            ->with(static::anything(), static::callback(static fn (array $c): bool => $c['fileSystemSize'] === null))
+            ->willReturn('stats-id');
+
+        $repositoryStats = new RepositoryStats(
+            $this->createMock(LoggerInterface::class),
+            $manageService,
+            $this->createSftpRepositoryMock(),
+            $this->createMock(BackupRepositoryChecks::class),
+            $backupRepositoryStats,
+            $this->createMock(PluginHelper::class)
+        );
+
+        static::assertNull($repositoryStats->collect(Uuid::randomHex())['fileSystemSize']);
+        static::assertSame('stats-id', $repositoryStats->collectAndSaveForBackup(Uuid::randomHex()));
+    }
 }

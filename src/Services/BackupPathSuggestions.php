@@ -167,7 +167,7 @@ class BackupPathSuggestions
             $dumpFolder = $this->settings->getBackupPath(
                 false,
                 $this->readProperty($repository, 'dbDumpPath'),
-                $this->readProperty($repository, 'repositoryPath'),
+                $this->readLocalRepositoryPath($repository),
                 $this->readProperty($repository, 'restorePath')
             );
         } catch (\Throwable $exception) {
@@ -186,6 +186,19 @@ class BackupPathSuggestions
      * Typed entity properties stay uninitialized when the column is NULL (a taken-over repository
      * has no restore path), so read them without triggering an \Error.
      */
+    /**
+     * Remote repositories (SFTP/S3) have no local folder to protect: null, like an unset path.
+     */
+    protected function readLocalRepositoryPath(BackupRepositoryEntity $repository): ?string
+    {
+        $locationType = $this->readProperty($repository, 'locationType');
+        if ($locationType !== null && $locationType !== '' && $locationType !== 'local') {
+            return null;
+        }
+
+        return $this->readProperty($repository, 'repositoryPath');
+    }
+
     protected function readProperty(BackupRepositoryEntity $repository, string $property): ?string
     {
         try {

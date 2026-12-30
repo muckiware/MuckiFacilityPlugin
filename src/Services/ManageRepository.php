@@ -17,6 +17,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 use MuckiRestic\Core\RepositoryLocationTypes;
+use MuckiRestic\Core\StatsModes;
 use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Library\Backup;
 use MuckiRestic\Library\BackupInterface as LibraryBackupInterface;
@@ -331,7 +332,7 @@ class ManageRepository
     public function getRepositoryStatsById(string $backupRepositoryId, bool $isJsonOutput=true): string
     {
         $backupRepository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
-        if ($backupRepository && !is_dir($backupRepository->getRepositoryPath())) {
+        if ($backupRepository && $backupRepository->hasLocalRepositoryFolder() && !is_dir($backupRepository->getRepositoryPath())) {
 
             $this->logger->error(
                 'Repository path does not exist: '.$backupRepository->getRepositoryPath(),
@@ -363,6 +364,39 @@ class ManageRepository
     }
 
     /**
+     * Size of the repository data without a file system access (`restic stats --mode=raw-data --json`), for
+     * repositories without a local folder.
+     *
+     * @return int|null null when restic reports no total_size
+     * @throws \Throwable when the repository is not reachable (RemoteLocationException for SFTP/S3)
+     */
+    public function getRepositoryRawDataSizeById(string $backupRepositoryId): ?int
+    {
+        $backupRepository = $this->backupRepository->getBackupRepositoryById($backupRepositoryId);
+        if ($backupRepository === null) {
+            return null;
+        }
+
+        $manageClient = $this->createManageClient();
+        if($this->pluginSettings->hasOwnResticBinaryPath()) {
+            $manageClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
+        }
+        $manageClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
+        $manageClient->setRepositoryPassword($backupRepository->getRepositoryPassword());
+        $manageClient->setJsonOutput(true);
+        $manageClient->setStatsMode(StatsModes::RAW_DATA);
+
+        $output = $this->locationConfigurator->run(
+            $manageClient,
+            $backupRepository,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $manageClient->getRepositoryStats($type)
+        )->getOutput();
+        $stats = json_decode((string) $output, true);
+
+        return is_array($stats) && isset($stats['total_size']) ? (int) $stats['total_size'] : null;
+    }
+
+    /**
      * @param array<string, mixed> $repositoryStats decoded output of `restic stats`
      * @return array<string, array{id: string, label: string, value: mixed}>
      */
@@ -373,7 +407,9 @@ class ManageRepository
         $statsOutputs = array();
 
         try {
-            $directorySize = $this->pluginHelper->getDirectorySize($backupRepository->getRepositoryPath());
+            $directorySize = $backupRepository->hasLocalRepositoryFolder()
+                ? $this->pluginHelper->getDirectorySize($backupRepository->getRepositoryPath())
+                : (int) $this->getRepositoryRawDataSizeById($backupRepositoryId);
         } catch (\Exception $e) {
             $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         } catch (FilesystemException $e) {
