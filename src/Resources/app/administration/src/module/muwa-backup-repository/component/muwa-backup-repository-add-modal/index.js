@@ -29,6 +29,10 @@ export default {
             V6_6_0_0: false,
             V6_7_0_0: false,
             step: 'choice',
+            locationType: 'local',
+            sshConnectionId: null,
+            s3ConnectionId: null,
+            s3Bucket: '',
             repositoryPath: '',
             repositoryPassword: '',
             restorePath: '',
@@ -51,10 +55,47 @@ export default {
             return this.V6_7_0_0;
         },
 
+        /**
+         * Both key sets on purpose: sw-select-field-deprecated (6.6) reads `id`/`name`,
+         * mt-select (6.7) reads `value`/`label`.
+         */
+        locationOptions() {
+            return ['local', 'sftp', 's3'].map((value) => {
+                const label = this.$t(`muwa-backup-repository.location.${value}`);
+
+                return { id: value, name: label, value, label };
+            });
+        },
+
+        isLocal() {
+            return this.locationType === 'local';
+        },
+
+        isLocationIncomplete() {
+            if (this.locationType === 'local') {
+                return this.repositoryPath.trim() === '';
+            }
+            if (this.locationType === 'sftp') {
+                return !this.sshConnectionId || this.repositoryPath.trim() === '';
+            }
+
+            return !this.s3ConnectionId || this.s3Bucket.trim() === '';
+        },
+
         isSubmitDisabled() {
-            return this.repositoryPath.trim() === ''
+            return this.isLocationIncomplete
                 || this.repositoryPassword === ''
                 || this.restorePath.trim() === '';
+        }
+    },
+
+    watch: {
+        // a remote path must never be sent as a local one, a connection id never with the wrong type
+        locationType() {
+            this.sshConnectionId = null;
+            this.s3ConnectionId = null;
+            this.s3Bucket = '';
+            this.repositoryPath = '';
         }
     },
 
@@ -121,6 +162,10 @@ export default {
                     this.requestTakeover,
                     {
                         id: Shopware.Utils.createId(),
+                        locationType: this.locationType,
+                        sshConnectionId: this.sshConnectionId,
+                        s3ConnectionId: this.s3ConnectionId,
+                        s3Bucket: this.s3Bucket,
                         repositoryPath: this.repositoryPath,
                         repositoryPassword: this.repositoryPassword,
                         restorePath: this.restorePath

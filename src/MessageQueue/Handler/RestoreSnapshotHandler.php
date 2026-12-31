@@ -58,6 +58,8 @@ class RestoreSnapshotHandler
         ];
 
         try {
+            // the message carries only ids and the path, the location comes from the stored repository
+            $message->setLocationFrom($backupRepository);
             $this->restoreSnapshotServices->restoreSnapshot($message, false);
         } catch (\Throwable $exception) {
 

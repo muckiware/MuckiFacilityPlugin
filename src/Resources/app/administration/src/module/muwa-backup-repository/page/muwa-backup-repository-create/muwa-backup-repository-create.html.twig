@@ -97,17 +97,66 @@
                             </option>
                         </sw-select-field>
 
+                        {% block muwa_backup_repository_create_location %}
+                            {# From 6.7 on sw-select-field renders mt-select (modelValue, :options with value/label). #}
+                            <sw-select-field
+                                v-if="isV6700"
+                                v-model="backupRepository.locationType"
+                                :options="locationOptions"
+                                :label="$t('muwa-backup-repository.location.label')"
+                            >
+                            </sw-select-field>
+                            <sw-select-field
+                                v-if="isV6600 && !isV6700"
+                                v-model:value="backupRepository.locationType"
+                                type="select"
+                                :options="locationOptions"
+                                :label="$t('muwa-backup-repository.location.label')"
+                            >
+                            </sw-select-field>
+
+                            <muwa-ssh-connection-select
+                                v-if="backupRepository.locationType === 'sftp'"
+                                v-model="backupRepository.sshConnectionId"
+                            />
+                            <template v-if="backupRepository.locationType === 's3'">
+                                <muwa-s3-connection-select
+                                    v-model:value="backupRepository.s3ConnectionId"
+                                    :allow-none="false"
+                                    :label="$t('muwa-backup-repository.location.s3ConnectionLabel')"
+                                />
+                                <sw-text-field
+                                    v-model:value="backupRepository.s3Bucket"
+                                    :label="$t('muwa-backup-repository.location.s3BucketLabel')"
+                                    maxlength="255"
+                                    required
+                                />
+                            </template>
+                        {% endblock %}
+
                         <muwa-backup-repository-path-field
+                            v-if="!backupRepository.locationType || backupRepository.locationType === 'local'"
                             v-model:value="backupRepository.repositoryPath"
                             :label="$t('muwa-backup-repository.detail.repositoryPathLabel')"
                             maxlength="255"
                             required
                         />
+                        <sw-text-field
+                            v-else
+                            v-model:value="backupRepository.repositoryPath"
+                            :label="backupRepository.locationType === 'sftp' ? $t('muwa-backup-repository.location.remotePathSftpLabel') : $t('muwa-backup-repository.location.remotePathS3Label')"
+                            maxlength="255"
+                            :required="backupRepository.locationType === 'sftp'"
+                        />
                         {% block muwa_backup_repository_create_backup_repository_path_description %}
                             <div
+                                v-if="!backupRepository.locationType || backupRepository.locationType === 'local'"
                                 v-html="$tc('muwa-backup-repository.detail.repositoryPathDescription')"
                                 class="muwa-backup-repository-detail-repository-path__description"
                             ></div>
+                            <div v-else class="muwa-backup-repository-detail-repository-path__description">
+                                {{ backupRepository.locationType === 'sftp' ? $t('muwa-backup-repository.location.remotePathSftpDescription') : $t('muwa-backup-repository.location.remotePathS3Description') }}
+                            </div>
                         {% endblock %}
 
                         <sw-container style="grid-template-columns: 1fr 1fr; gap: 0px 30px; place-items: stretch;">
@@ -175,6 +224,7 @@
                             check-dump-path
                             :repository-path="backupRepository.repositoryPath"
                             :restore-path="backupRepository.restorePath"
+                            :location-type="backupRepository.locationType"
                         />
 
                         <muwa-database-connection-select

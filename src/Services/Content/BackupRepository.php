@@ -23,6 +23,9 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 
 use MuckiRestic\Library\Backup;
+use MuckiRestic\Core\RepositoryLocationTypes;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
+use MuckiFacilityPlugin\Services\Remote\S3RepositoryUrl;
 use MuckiRestic\Entity\Result\ResultEntity;
 use MuckiRestic\Exception\InvalidConfigurationException;
 
@@ -30,6 +33,7 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection
 use MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity;
 use MuckiFacilityPlugin\Core\BackupCommandTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Exception\UnresolvableRepositoryPasswordException;
 use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
@@ -49,23 +53,36 @@ class BackupRepository
         protected PluginSettings $pluginSettings,
         protected EntityRepository $backupRepository,
         protected RepositoryPasswordResolver $passwordResolver,
+        protected RepositoryLocationConfigurator $locationConfigurator,
     )
     {}
 
     /**
+     * Never with overwrite: on SFTP and S3 it would delete an existing remote repository (S3: the bucket content).
+     *
      * @throws InvalidConfigurationException
+     * @throws \MuckiFacilityPlugin\Exception\RemoteLocationException
      */
     public function initRepository(BackupRepositorySettings $backupRepositoryInput): ResultEntity
     {
-        $backupClient = Backup::create();
+        $backupClient = $this->createBackupClient();
         $ownResticPath = $this->pluginSettings->getOwnResticBinaryPath();
         if($ownResticPath) {
             $backupClient->setBinaryPath($ownResticPath);
         }
         $backupClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
         $backupClient->setRepositoryPassword($backupRepositoryInput->getRepositoryPassword());
-        $backupClient->setRepositoryPath($backupRepositoryInput->getRepositoryPath());
-        return $backupClient->createRepository();
+
+        return $this->locationConfigurator->run(
+            $backupClient,
+            $backupRepositoryInput,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $backupClient->createRepository(false, $type)
+        );
+    }
+
+    protected function createBackupClient(): Backup
+    {
+        return Backup::create();
     }
 
     /**
@@ -116,6 +133,56 @@ class BackupRepository
         $backupRepository = $this->backupRepository->search($criteria, Context::createDefaultContext())->first();
 
         return $backupRepository;
+    }
+
+    /**
+     * Sucht ein Repository am selben Ort: Typ + Verbindung + Bucket + normalisierter Pfad (Schraegstriche am Rand
+     * und doppelte Schraegstriche zaehlen nicht). Fuer LOCAL gilt weiter getBackupRepositoryByPath().
+     * Loest das Passwort bewusst nicht auf.
+     */
+    public function findByLocation(
+        RepositoryLocation $location,
+        ?string $sshConnectionId,
+        ?string $s3ConnectionId,
+        ?string $s3Bucket,
+        string $path
+    ): ?BackupRepositoryEntity
+    {
+        $criteria = new Criteria();
+        $criteria->addFilter(new EqualsFilter('locationType', $location->value));
+        if ($location === RepositoryLocation::SFTP) {
+            $criteria->addFilter(new EqualsFilter('sshConnectionId', $sshConnectionId));
+        }
+        if ($location === RepositoryLocation::S3) {
+            $criteria->addFilter(new EqualsFilter('s3ConnectionId', $s3ConnectionId));
+            $criteria->addFilter(new EqualsFilter('s3Bucket', $s3Bucket));
+        }
+
+        $wanted = self::normalizeLocationPath($location, $path);
+        foreach ($this->backupRepository->search($criteria, Context::createDefaultContext()) as $repository) {
+            if (
+                $repository instanceof BackupRepositoryEntity
+                && self::normalizeLocationPath($location, $repository->getRepositoryPath()) === $wanted
+            ) {
+                return $repository;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Same form for stored and entered paths: S3 prefix without leading/trailing/double slashes (with one leading
+     * slash again), SFTP path without trailing slash.
+     */
+    public static function normalizeLocationPath(RepositoryLocation $location, string $path): string
+    {
+        if ($location === RepositoryLocation::S3) {
+            return '/' . S3RepositoryUrl::normalizePrefix($path);
+        }
+        $path = trim($path);
+
+        return $path === '/' ? $path : rtrim($path, '/');
     }
 
     /**
@@ -273,6 +340,26 @@ class BackupRepository
     }
 
     /**
+     * Alle S3-Repositories ausser dem uebergebenen (Ueberlappungspruefung gegen Spiegelziele und andere Repositories).
+     *
+     * @return list<BackupRepositoryEntity>
+     */
+    public function findRemoteS3Configured(string $excludeRepositoryId): array
+    {
+        $criteria = new Criteria();
+        $criteria->addFilter(new EqualsFilter('locationType', RepositoryLocation::S3->value));
+
+        $result = [];
+        foreach ($this->backupRepository->search($criteria, Context::createDefaultContext()) as $repository) {
+            if ($repository instanceof BackupRepositoryEntity && $repository->getId() !== $excludeRepositoryId) {
+                $result[] = $repository;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * True, wenn fuer dieses Repository ein ausfuehrbares Pre-/Post-Backup-Kommando
      * konfiguriert ist. Bestimmt (zusaetzlich zu :backup) das erforderliche Recht
      * fuer den Backup-Start in BackupController (Security-Finding S-02).
@@ -291,6 +378,23 @@ class BackupRepository
             ->first();
 
         return $repository instanceof BackupRepositoryEntity && !$repository->isActive();
+    }
+
+    /**
+     * True for an existing repository without a local folder (SFTP, S3 or an unknown location). Those are never
+     * mirrored. Does not resolve the password.
+     */
+    public function isRemoteRepository(string $backupRepositoryId): bool
+    {
+        if (!Uuid::isValid($backupRepositoryId)) {
+            return false;
+        }
+
+        $repository = $this->backupRepository
+            ->search(new Criteria([$backupRepositoryId]), Context::createDefaultContext())
+            ->first();
+
+        return $repository instanceof BackupRepositoryEntity && !$repository->hasLocalRepositoryFolder();
     }
 
     public function hasBackupCommands(string $backupRepositoryId): bool
@@ -459,6 +563,10 @@ class BackupRepository
             'forgetMonthly' => $backupRepositoryInput->getForgetMonthly(),
             'forgetYearly' => $backupRepositoryInput->getForgetYearly(),
             'databaseConnectionId' => $backupRepositoryInput->getDatabaseConnectionId(),
+            'locationType' => $backupRepositoryInput->getLocation()->value,
+            'sshConnectionId' => $backupRepositoryInput->getSshConnectionId(),
+            's3ConnectionId' => $backupRepositoryInput->getS3ConnectionId(),
+            's3Bucket' => $backupRepositoryInput->getS3Bucket(),
         ];
     }
 

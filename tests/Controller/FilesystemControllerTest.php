@@ -88,7 +88,7 @@ class FilesystemControllerTest extends TestCase
     {
         $result = ['rejection' => null, 'writable' => true, 'resolvedPath' => '/a'];
         $browser = $this->createMock(DirectoryBrowser::class);
-        $browser->expects(static::once())->method('checkDumpPath')->with('/a', '/b', null)->willReturn($result);
+        $browser->expects(static::once())->method('checkDumpPath')->with('/a', '/b', null, null)->willReturn($result);
 
         $response = (new FilesystemController($browser))->checkDumpPath(
             new RequestDataBag(['dbDumpPath' => '/a', 'repositoryPath' => '/b', 'restorePath' => 42]),

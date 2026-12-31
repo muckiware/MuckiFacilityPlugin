@@ -17,6 +17,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use MuckiRestic\Library\Restore;
+use MuckiRestic\Core\RepositoryLocationTypes;
 
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\ConfigPath;
@@ -31,6 +32,7 @@ use MuckiFacilityPlugin\Services\SettingsInterface as PluginSettings;
 use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 use MuckiFacilityPlugin\Services\ManageRepository as ManageService;
 use MuckiFacilityPlugin\Services\CliOutput as ServicesCliOutput;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
 
 /**
  *
@@ -54,7 +56,8 @@ class RestoreSnapshot
         protected BackupRepository $backupRepository,
         protected PluginSettings $pluginSettings,
         protected PluginHelper $pluginHelper,
-        protected ServicesCliOutput $servicesCliOutput
+        protected ServicesCliOutput $servicesCliOutput,
+        protected RepositoryLocationConfigurator $locationConfigurator
     )
     {}
 
@@ -80,6 +83,7 @@ class RestoreSnapshot
      * @param bool $isJsonOutput
      * @return void
      * @throws \MuckiRestic\Exception\InvalidConfigurationException
+     * @throws \MuckiFacilityPlugin\Exception\RemoteLocationException
      */
     public function restoreSnapshot(BackupRepositorySettings $createBackup, bool $isJsonOutput=true): void
     {
@@ -89,7 +93,11 @@ class RestoreSnapshot
             $isJsonOutput
         );
 
-        $restore = $restoreClient->createRestore();
+        $restore = $this->locationConfigurator->run(
+            $restoreClient,
+            $createBackup,
+            static fn (RepositoryLocationTypes $type): ResultEntity => $restoreClient->createRestore($type)
+        );
         $this->addAllResult([$restore]);
     }
 
@@ -105,19 +113,24 @@ class RestoreSnapshot
         bool $isJsonOutput=true
     ): Restore
     {
-        $restoreClient = Restore::create();
+        $restoreClient = $this->createRestoreClient();
         if($this->pluginSettings->hasOwnResticBinaryPath()) {
             $restoreClient->setBinaryPath($this->pluginSettings->getOwnResticBinaryPath());
         }
         $restoreClient->setProcessTimeout($this->pluginSettings->getResticTimeout());
 
         $restoreClient->setRepositoryPassword($createBackup->getRepositoryPassword());
-        $restoreClient->setRepositoryPath($createBackup->getRepositoryPath());
+        // the location (local path, SFTP, S3) is set per restic call by the location configurator
         $restoreClient->setRestoreTarget($createBackup->getRestorePath());
         $restoreClient->setRestoreItem($snapshotId);
         $restoreClient->setJsonOutput($isJsonOutput);
 
         return $restoreClient;
+    }
+
+    protected function createRestoreClient(): Restore
+    {
+        return Restore::create();
     }
 
     /**
@@ -140,6 +153,7 @@ class RestoreSnapshot
             $createBackup->setRestorePath($backupRepository->getRestorePath());
             $createBackup->setRepositoryPath($backupRepository->getRepositoryPath());
             $createBackup->setRepositoryPassword($backupRepository->getRepositoryPassword());
+            $createBackup->setLocationFrom($backupRepository);
         }
 
         return $createBackup;

@@ -204,7 +204,11 @@
       "process-success-title": "Backup-Prozess gestartet",
       "process-success-message": "Der Backup-Prozess wurde erfolgreich gestartet.",
       "repositoryInactive": "Das Repository ist deaktiviert. Aktiviere es und speichere die Konfiguration, um ein Backup zu starten.",
-      "backupPaths": "Backup Pfade"
+      "backupPaths": "Backup Pfade",
+      "errors": {
+        "MUWA_INVALID_REPOSITORY_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“."
+      }
     },
     "backupPaths": {
       "deletePathLabel": "Pfad entfernen"
@@ -420,6 +424,7 @@
       "successMessage": "{count} Snapshots übernommen. Bitte ergänze die Konfiguration.",
       "errors": {
         "MUWA_TAKEOVER_INVALID_INPUT": "Pfad oder Passwort ist ungültig.",
+        "MUWA_TAKEOVER_INVALID_LOCATION": "Der Speicherort ist ungültig. Bitte Verbindung, Bucket und Pfad prüfen.",
         "MUWA_TAKEOVER_INVALID_RESTORE_PATH": "Der Restore-Pfad ist leer oder nicht zulässig. Er darf sich nicht mit dem Repository- oder Dump-Pfad überschneiden und kein Projekt- oder Systemordner sein.",
         "MUWA_TAKEOVER_PATH_NOT_FOUND": "Der Pfad existiert nicht oder ist nicht lesbar.",
         "MUWA_TAKEOVER_NOT_A_REPOSITORY": "Unter diesem Pfad liegt kein restic-Repository.",
@@ -429,6 +434,8 @@
         "MUWA_TAKEOVER_ACCESS_FAILED": "Zugriff auf das Repository fehlgeschlagen: {detail}",
         "MUWA_TAKEOVER_SAVE_FAILED": "Das Repository konnte nicht gespeichert werden.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "Die Snapshots konnten nicht übernommen werden. Es wurde nichts gespeichert.",
+        "MUWA_TAKEOVER_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "Dieses Ziel überschneidet sich mit dem Repository „{repositoryName}“.",
         "unknown": "Die Übernahme ist fehlgeschlagen."
       },
       "suggestions": {
@@ -519,6 +526,72 @@
         "bytesUploaded": "Datenmenge",
         "message": "Meldung"
       }
+    },
+    "sshConnection": {
+      "tabLabel": "SSH-Verbindungen",
+      "createButton": "Verbindung hinzufügen",
+      "cardTitle": "SSH-Verbindung",
+      "keyCardTitle": "Authentifizierung",
+      "nameLabel": "Name",
+      "hostLabel": "Host",
+      "portLabel": "Port",
+      "usernameLabel": "Benutzer",
+      "keySourceLabel": "Quelle des privaten Schlüssels",
+      "keySources": {
+        "encrypted": "Verschlüsselt gespeichert",
+        "env": "Umgebungsvariable",
+        "file": "Datei"
+      },
+      "keyValueLabels": {
+        "encrypted": "Privater Schlüssel",
+        "env": "Name der Umgebungsvariable",
+        "file": "Pfad zur Datei mit dem privaten Schlüssel"
+      },
+      "keyKeepPlaceholder": "Gespeichert – leer lassen, um den gespeicherten Schlüssel zu behalten",
+      "keyStoredHint": "Ein privater Schlüssel ist gespeichert. Er wird nie wieder angezeigt; Feld leer lassen, um ihn zu behalten.",
+      "keySourceHelpText": "<b>Verschlüsselt gespeichert:</b> privaten Schlüssel (OpenSSH-Format, ohne Passphrase) einfügen; er wird verschlüsselt in der Datenbank abgelegt.<br><b>Umgebungsvariable:</b> Name einer Variable, die mit <code>MUWA_SSH_</code> beginnt und den Schlüssel enthält.<br><b>Datei:</b> Pfad zu einer Datei unterhalb von <code>&lt;Projektverzeichnis&gt;/var/secrets/</code>.<br>Der private Schlüssel wird nie an die Administration zurückgegeben. Bei Änderung von Host, Port, Benutzer oder Quelle muss er erneut eingegeben werden.",
+      "hostKeyCardTitle": "Host-Key",
+      "hostKeyNone": "Noch kein Host-Key bestätigt. Host-Key abrufen und bestätigen, bevor die Verbindung geprüft wird.",
+      "hostKeyConfirmed": "Bestätigter Host-Key: {fingerprint}",
+      "hostKeyScanButton": "Host-Key abrufen",
+      "hostKeyModalTitle": "Host-Key bestätigen",
+      "hostKeyModalIntro": "Der Server bietet folgende Host-Keys an. Fingerprints mit denen des Hosting-Anbieters vergleichen und nur bei Übereinstimmung bestätigen.",
+      "hostKeyConfirmButton": "Bestätigen",
+      "hostKeyPending": "Host-Key bestätigt – Verbindung speichern, um ihn zu hinterlegen.",
+      "hostKeyScanError": "Host-Key konnte nicht abgerufen werden",
+      "hostKeyScanEmpty": "Der Server hat keinen Host-Key geliefert.",
+      "testButton": "Verbindung prüfen",
+      "testSuccessTitle": "Verbindung erfolgreich",
+      "testSuccessMessage": "Der SSH-Server ist erreichbar und akzeptiert den Schlüssel.",
+      "testErrorTitle": "Verbindung fehlgeschlagen",
+      "testMismatchMessage": "Der Host-Key des Servers weicht vom bestätigten ab. Möglicher Angriff oder geänderter Server – Host-Key nur neu abrufen und bestätigen, wenn das erwartet ist.",
+      "saveButton": "Speichern",
+      "saveSuccess": "Die SSH-Verbindung wurde gespeichert.",
+      "saveError": "Die SSH-Verbindung konnte nicht gespeichert werden",
+      "deleteSuccess": "Die SSH-Verbindung wurde gelöscht.",
+      "deleteInUse": "Die Verbindung wird noch von diesen Backup-Konfigurationen verwendet und kann nicht gelöscht werden: {names}",
+      "emptyState": "Keine SSH-Verbindungen vorhanden.",
+      "selectLabel": "SSH-Verbindung",
+      "selectPlaceholder": "Verbindung auswählen"
+    },
+    "location": {
+      "label": "Speicherort",
+      "local": "Lokal (dieser Server)",
+      "sftp": "SSH/SFTP-Server",
+      "s3": "S3-Bucket",
+      "listLocal": "Lokal",
+      "listSsh": "SSH · {host}",
+      "listS3": "S3 · {bucket}",
+      "columnLabel": "Speicherort",
+      "sshConnectionLabel": "SSH-Verbindung",
+      "s3ConnectionLabel": "S3-Verbindung",
+      "s3BucketLabel": "Bucket",
+      "remotePathSftpLabel": "Pfad auf dem SSH-Server",
+      "remotePathS3Label": "Präfix im Bucket (optional)",
+      "remotePathSftpDescription": "Absoluter Pfad des restic-Repositories auf dem SSH-Server. Er wird nicht auf diesem Server gesucht, der Ordner-Browser steht hier nicht zur Verfügung.",
+      "remotePathS3Description": "Ordner innerhalb des Buckets, in dem das restic-Repository liegt. Leer lassen, um den Bucket-Stamm zu verwenden.",
+      "readOnlyHint": "Der Speicherort kann nach dem Anlegen nicht mehr geändert werden.",
+      "mirrorNotAvailable": "Die S3-Spiegelung steht nur für lokale Repositories zur Verfügung."
     }
   },
   "sw-privileges": {

@@ -63,6 +63,14 @@ class S3ConnectionEntity extends Entity
     public function getSecretSource(): string { return $this->secretSource; }
     public function setSecretSource(string $secretSource): void { $this->secretSource = $secretSource; }
 
+    protected ?BackupRepositoryCollection $locationBackupRepositories = null;
+
+    public function getLocationBackupRepositories(): ?BackupRepositoryCollection { return $this->locationBackupRepositories; }
+    public function setLocationBackupRepositories(?BackupRepositoryCollection $locationBackupRepositories): void
+    {
+        $this->locationBackupRepositories = $locationBackupRepositories;
+    }
+
     public function getBackupRepositories(): ?BackupRepositoryCollection { return $this->backupRepositories; }
     public function setBackupRepositories(?BackupRepositoryCollection $backupRepositories): void
     {

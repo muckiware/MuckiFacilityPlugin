@@ -1,0 +1,36 @@
+{% block muwa_ssh_connection_list %}
+    <div class="muwa-ssh-connection-list">
+        <sw-entity-listing
+            v-if="sshConnections && sshConnections.total > 0"
+            :is-loading="isLoading"
+            :items="sshConnections"
+            :repository="repository"
+            :columns="columns"
+            :show-actions="true"
+            :show-selection="false"
+            :show-settings="false"
+            :allow-inline-edit="false"
+            detail-route="muwa.backup.repository.sshConnectionDetail"
+            identifier="muwa-ssh-connection-list"
+        >
+            {% block muwa_ssh_connection_list_grid_columns_actions %}
+                <template #delete-action="{ item }">
+                    <sw-context-menu-item
+                        variant="danger"
+                        :disabled="!acl.can('muwa_backup_repository.deleter')"
+                        @click="onDelete(item)"
+                    >
+                        {{ $t('global.default.delete') }}
+                    </sw-context-menu-item>
+                </template>
+            {% endblock %}
+        </sw-entity-listing>
+
+        <sw-empty-state
+            v-else-if="sshConnections && !isLoading"
+            :title="$t('muwa-backup-repository.sshConnection.emptyState')"
+            :absolute="false"
+            icon="regular-server"
+        />
+    </div>
+{% endblock %}

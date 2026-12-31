@@ -17,6 +17,8 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 
 use MuckiFacilityPlugin\Controller\TakeoverBackupRepositoryController;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
 use MuckiFacilityPlugin\Exception\RepositoryTakeoverException;
 use MuckiFacilityPlugin\Services\BackupPathSuggestions;
 use MuckiFacilityPlugin\Services\RepositoryTakeover;
@@ -40,7 +42,7 @@ class TakeoverBackupRepositoryControllerTest extends TestCase
         $id = Uuid::randomHex();
         $takeover = $this->createMock(RepositoryTakeover::class);
         $takeover->expects(static::once())->method('takeover')
-            ->with($id, '/srv/repo', self::PASSWORD, '/srv/restore')->willReturn(7);
+            ->with($id, '/srv/repo', self::PASSWORD, '/srv/restore', null)->willReturn(7);
 
         $response = (new TakeoverBackupRepositoryController($takeover, $this->createMock(BackupPathSuggestions::class)))
             ->takeover($this->input($id), Context::createDefaultContext());
@@ -55,10 +57,63 @@ class TakeoverBackupRepositoryControllerTest extends TestCase
     public function testTakeoverMissingValuesBecomeEmptyStrings(): void
     {
         $takeover = $this->createMock(RepositoryTakeover::class);
-        $takeover->expects(static::once())->method('takeover')->with('', '', '', '')->willReturn(0);
+        $takeover->expects(static::once())->method('takeover')->with('', '', '', '', null)->willReturn(0);
 
         (new TakeoverBackupRepositoryController($takeover, $this->createMock(BackupPathSuggestions::class)))
             ->takeover(new RequestDataBag([]), Context::createDefaultContext());
+    }
+
+    public function testTakeoverPassesSftpTarget(): void
+    {
+        $id = Uuid::randomHex();
+        $takeover = $this->createMock(RepositoryTakeover::class);
+        $takeover->expects(static::once())->method('takeover')
+            ->with($id, '/srv/repo', self::PASSWORD, '/srv/restore', static::callback(
+                static fn (mixed $remote): bool => $remote instanceof RemoteTarget
+                    && $remote->location === RepositoryLocation::SFTP
+                    && $remote->sshConnectionId === 'ssh-1' && $remote->s3ConnectionId === null
+            ))->willReturn(2);
+        $data = $this->input($id);
+        $data->set('locationType', 'sftp');
+        $data->set('sshConnectionId', 'ssh-1');
+
+        $response = (new TakeoverBackupRepositoryController($takeover, $this->createMock(BackupPathSuggestions::class)))
+            ->takeover($data, Context::createDefaultContext());
+
+        static::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testTakeoverPassesS3Target(): void
+    {
+        $takeover = $this->createMock(RepositoryTakeover::class);
+        $takeover->expects(static::once())->method('takeover')
+            ->with(static::anything(), static::anything(), static::anything(), static::anything(), static::callback(
+                static fn (mixed $remote): bool => $remote instanceof RemoteTarget
+                    && $remote->location === RepositoryLocation::S3
+                    && $remote->s3ConnectionId === 's3-1' && $remote->s3Bucket === 'bucket'
+            ))->willReturn(0);
+        $data = $this->input(Uuid::randomHex());
+        $data->set('locationType', 's3');
+        $data->set('s3ConnectionId', 's3-1');
+        $data->set('s3Bucket', 'bucket');
+
+        (new TakeoverBackupRepositoryController($takeover, $this->createMock(BackupPathSuggestions::class)))
+            ->takeover($data, Context::createDefaultContext());
+    }
+
+    public function testUnknownLocationTypeIsInvalidInput(): void
+    {
+        $takeover = $this->createMock(RepositoryTakeover::class);
+        $takeover->expects(static::never())->method('takeover');
+        $data = $this->input(Uuid::randomHex());
+        $data->set('locationType', 'ftp');
+
+        $response = (new TakeoverBackupRepositoryController($takeover, $this->createMock(BackupPathSuggestions::class)))
+            ->takeover($data, Context::createDefaultContext());
+
+        static::assertSame(400, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true);
+        static::assertSame(RepositoryTakeoverException::INVALID_INPUT, $body['errors'][0]['code']);
     }
 
     public function testTakeoverErrorIsStructured(): void

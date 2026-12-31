@@ -69,6 +69,11 @@ class RepositoryUpload extends Commands
     {
         $backupRepositoryId = $this->checkInputForBackupRepositoryId($input);
 
+        if ($this->repositoryMirror->isRemoteRepository($backupRepositoryId)) {
+            $output->writeln('Spiegelung ist nur fuer lokale Repositories moeglich');
+            return 1;
+        }
+
         $lock = $this->lockFactory->createLock('mucki-facility.backup', null);
         if (!$lock->acquire(false)) {
 

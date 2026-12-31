@@ -60,10 +60,27 @@ final class RestoreSnapshotHandlerTest extends TestCase
         ], json_decode($this->notifications[0]['message'], true, 512, JSON_THROW_ON_ERROR));
     }
 
-    private function createHandler(RestoreSnapshot $restoreSnapshot): RestoreSnapshotHandler
+    public function testRestoreRunsAgainstTheLocationOfTheRepository(): void
+    {
+        $message = $this->createMessage();
+        $restoreSnapshot = $this->createMock(RestoreSnapshot::class);
+        $restoreSnapshot->expects(self::once())->method('restoreSnapshot')
+            ->with(self::callback(static function (RestoreSnapshotMessage $message): bool {
+                return $message->getLocation() === \MuckiFacilityPlugin\Core\RepositoryLocation::S3
+                    && $message->getS3ConnectionId() === 'connection-id'
+                    && $message->getS3Bucket() === 'bucket';
+            }), false);
+
+        $this->createHandler($restoreSnapshot, 's3')($message);
+    }
+
+    private function createHandler(RestoreSnapshot $restoreSnapshot, string $locationType = 'local'): RestoreSnapshotHandler
     {
         $repository = $this->createMock(BackupRepositoryEntity::class);
         $repository->method('getName')->willReturn('Daily backup');
+        $repository->method('getLocationType')->willReturn($locationType);
+        $repository->method('getS3ConnectionId')->willReturn($locationType === 's3' ? 'connection-id' : null);
+        $repository->method('getS3Bucket')->willReturn($locationType === 's3' ? 'bucket' : null);
         $repository->method('getRepositoryPassword')->willReturn('secret');
         $backupRepository = $this->createMock(BackupRepository::class);
         $backupRepository->method('getBackupRepositoryById')->with('repository-id')->willReturn($repository);

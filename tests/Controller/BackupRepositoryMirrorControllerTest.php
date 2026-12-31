@@ -45,6 +45,22 @@ final class BackupRepositoryMirrorControllerTest extends TestCase
         self::assertSame(204, $response->getStatusCode());
     }
 
+    public function testMirrorOfExternalRepositoryIsRejected(): void
+    {
+        $id = Uuid::randomHex();
+        $validator = $this->createMock(MirrorTargetValidator::class);
+        $validator->expects(self::never())->method('assertValid');
+        $service = $this->createMock(BackupRepositoryService::class);
+        $service->method('exists')->willReturn(true);
+        $service->method('isRemoteRepository')->with($id)->willReturn(true);
+        $service->expects(self::never())->method('updateMirrorTarget');
+
+        $response = (new BackupRepositoryMirrorController($service, $validator))
+            ->update($id, new RequestDataBag(['s3ConnectionId' => self::CONN, 'bucket' => 'bkt']), Context::createDefaultContext());
+
+        self::assertSame('MUWA_INVALID_MIRROR_TARGET', $this->errorCode($response));
+    }
+
     public function testNullConnectionClearsAllFields(): void
     {
         $id = Uuid::randomHex();

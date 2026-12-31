@@ -1,0 +1,182 @@
+{% block muwa_ssh_connection_detail %}
+    <sw-page class="muwa-ssh-connection-detail">
+        {% block muwa_ssh_connection_detail_smart_bar_actions %}
+            <template #smart-bar-actions>
+                <sw-button :router-link="{ name: 'muwa.backup.repository.index', params: { tab: 'sshConnectionList' } }">
+                    {{ $t('muwa-backup-repository.list.header.cancelButtonLabel') }}
+                </sw-button>
+
+                <sw-button
+                    :is-loading="isTesting"
+                    :disabled="!acl.can('muwa_backup_repository.editor') || isLoading"
+                    @click="onClickTestConnection"
+                >
+                    {{ $t('muwa-backup-repository.sshConnection.testButton') }}
+                </sw-button>
+
+                <sw-button-process
+                    variant="primary"
+                    :is-loading="isLoading"
+                    :process-success="processSuccess"
+                    :disabled="!canEdit"
+                    @process-finish="saveFinish"
+                    @click="onClickSave"
+                >
+                    {{ $t('muwa-backup-repository.sshConnection.saveButton') }}
+                </sw-button-process>
+            </template>
+        {% endblock %}
+
+        <template #content>
+            {% block muwa_ssh_connection_detail_content %}
+                <sw-card-view>
+                    <sw-card
+                        position-identifier="muwaSshConnection"
+                        :title="$t('muwa-backup-repository.sshConnection.cardTitle')"
+                        :is-loading="isLoading"
+                    >
+                        <sw-text-field
+                            v-model:value="connection.name"
+                            :label="$t('muwa-backup-repository.sshConnection.nameLabel')"
+                            :disabled="!canEdit"
+                            maxlength="255"
+                            required
+                        />
+
+                        <sw-container columns="3fr 1fr" gap="0px 30px">
+                            <sw-text-field
+                                v-model:value="connection.host"
+                                :label="$t('muwa-backup-repository.sshConnection.hostLabel')"
+                                :disabled="!canEdit"
+                                maxlength="255"
+                                required
+                            />
+                            <sw-number-field
+                                v-model:value="connection.port"
+                                :label="$t('muwa-backup-repository.sshConnection.portLabel')"
+                                :disabled="!canEdit"
+                                :min="1"
+                                :max="65535"
+                                number-type="int"
+                                :step="1"
+                            />
+                        </sw-container>
+
+                        <sw-text-field
+                            v-model:value="connection.username"
+                            :label="$t('muwa-backup-repository.sshConnection.usernameLabel')"
+                            :disabled="!canEdit"
+                            maxlength="64"
+                            required
+                        />
+                    </sw-card>
+
+                    <sw-card
+                        position-identifier="muwaSshConnectionKey"
+                        :title="$t('muwa-backup-repository.sshConnection.keyCardTitle')"
+                        :is-loading="isLoading"
+                    >
+                        {# From 6.7 on sw-select-field renders mt-select, which binds via modelValue. #}
+                        <sw-select-field
+                            v-if="isV6700"
+                            v-model="connection.privateKeySource"
+                            :options="keySourceOptions"
+                            :disabled="!canEdit"
+                            :label="$t('muwa-backup-repository.sshConnection.keySourceLabel')"
+                            required
+                        />
+                        <sw-select-field
+                            v-if="isV6600 && !isV6700"
+                            v-model:value="connection.privateKeySource"
+                            :options="keySourceOptions"
+                            :disabled="!canEdit"
+                            :label="$t('muwa-backup-repository.sshConnection.keySourceLabel')"
+                            required
+                        />
+
+                        {# sw-textarea-field only emits update:modelValue in 6.7 and update:value in 6.6. #}
+                        <sw-textarea-field
+                            v-if="isEncryptedSource"
+                            name="privateKey"
+                            :label="keyLabel"
+                            :placeholder="keyPlaceholder"
+                            :value="privateKey"
+                            :model-value="privateKey"
+                            :disabled="!canEdit"
+                            autocomplete="off"
+                            @update:value="privateKey = $event"
+                            @update:model-value="privateKey = $event"
+                        />
+                        <sw-text-field
+                            v-else
+                            v-model:value="privateKey"
+                            :label="keyLabel"
+                            :placeholder="keyPlaceholder"
+                            :disabled="!canEdit"
+                        />
+
+                        <p v-if="!isNew" class="muwa-ssh-connection-detail__key-stored">
+                            {{ $t('muwa-backup-repository.sshConnection.keyStoredHint') }}
+                        </p>
+
+                        {% block muwa_ssh_connection_detail_key_description %}
+                            <div
+                                class="muwa-ssh-connection-detail__description"
+                                v-html="$t('muwa-backup-repository.sshConnection.keySourceHelpText')"
+                            ></div>
+                        {% endblock %}
+                    </sw-card>
+
+                    <sw-card
+                        position-identifier="muwaSshConnectionHostKey"
+                        :title="$t('muwa-backup-repository.sshConnection.hostKeyCardTitle')"
+                    >
+                        <p v-if="activeFingerprint" class="muwa-ssh-connection-detail__fingerprint">
+                            {{ $t('muwa-backup-repository.sshConnection.hostKeyConfirmed', { fingerprint: activeFingerprint }) }}
+                        </p>
+                        <p v-else class="muwa-ssh-connection-detail__fingerprint">
+                            {{ $t('muwa-backup-repository.sshConnection.hostKeyNone') }}
+                        </p>
+                        <p v-if="hasConfirmedHostKey" class="muwa-ssh-connection-detail__pending">
+                            {{ $t('muwa-backup-repository.sshConnection.hostKeyPending') }}
+                        </p>
+
+                        <sw-button
+                            :is-loading="isScanning"
+                            :disabled="!canEdit || !canScan"
+                            @click="onClickScanHostKey"
+                        >
+                            {{ $t('muwa-backup-repository.sshConnection.hostKeyScanButton') }}
+                        </sw-button>
+                    </sw-card>
+
+                    {# No :help-text inside the modal: its tooltip breaks rendering in 6.7. #}
+                    <sw-modal
+                        v-if="showHostKeyModal"
+                        class="muwa-ssh-connection-detail-host-key-modal"
+                        :title="$t('muwa-backup-repository.sshConnection.hostKeyModalTitle')"
+                        variant="default"
+                        @modal-close="onCloseHostKeyModal"
+                    >
+                        <p>{{ $t('muwa-backup-repository.sshConnection.hostKeyModalIntro') }}</p>
+                        <ul class="muwa-ssh-connection-detail-host-key-modal__keys">
+                            <li v-for="key in scannedKeys" :key="key.line">
+                                <strong>{{ key.type }}</strong>
+                                <code>{{ key.fingerprint }}</code>
+                            </li>
+                        </ul>
+
+                        <template #modal-footer>
+                            <sw-button size="small" @click="onCloseHostKeyModal">
+                                {{ $t('global.default.cancel') }}
+                            </sw-button>
+                            <sw-button variant="primary" size="small" @click="onConfirmHostKey">
+                                {{ $t('muwa-backup-repository.sshConnection.hostKeyConfirmButton') }}
+                            </sw-button>
+                        </template>
+                    </sw-modal>
+                </sw-card-view>
+            {% endblock %}
+        </template>
+    </sw-page>
+{% endblock %}

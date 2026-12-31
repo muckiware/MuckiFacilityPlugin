@@ -162,10 +162,17 @@ class RepositoryStats
         }
 
         try {
+            if (!$backupRepository->hasLocalRepositoryFolder()) {
+                // no folder on this host: raw-data size from restic, null when the remote is not reachable
+                return $this->manageService->getRepositoryRawDataSizeById($backupRepositoryId);
+            }
+
             return $this->pluginHelper->getDirectorySize($backupRepository->getRepositoryPath());
         } catch (\Exception $e) {
             $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         } catch (FilesystemException $e) {
+            $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+        } catch (\Throwable $e) {
             $this->logger->error($e->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         }
 

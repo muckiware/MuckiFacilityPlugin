@@ -2,6 +2,7 @@ import template from './muwa-backup-repository-detail.html.twig';
 import './muwa-backup-repository-detail.scss';
 import formatDuration from '../../helper/format-duration';
 import formatBytes from '../../helper/format-bytes';
+import formatLocation from '../../helper/format-location';
 import formatScheduleDate from '../../helper/format-schedule-date';
 
 const { Component, Context, Mixin } = Shopware;
@@ -184,6 +185,15 @@ Component.register('muwa-backup-repository-detail', {
             return this.formatScheduleDate(this.schedule.nextExecutionTime);
         },
 
+        /** The S3 mirror only copies local restic repositories; sftp/s3 repositories already live remotely. */
+        isLocalRepository() {
+            return !this.backupRepository.locationType || this.backupRepository.locationType === 'local';
+        },
+
+        locationLabel() {
+            return formatLocation(this.backupRepository, this.$t.bind(this));
+        },
+
         isMirrorConfigured() {
             return Boolean(this.backupRepository.mirrorS3ConnectionId);
         },
@@ -219,6 +229,8 @@ Component.register('muwa-backup-repository-detail', {
             const criteria = new Criteria();
             criteria.addAssociation('backupRepositoryChecks');
             criteria.addAssociation('schedule');
+            criteria.addAssociation('sshConnection');
+            criteria.addAssociation('s3Connection');
             criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
             return criteria;
         },

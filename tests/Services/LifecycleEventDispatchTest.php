@@ -26,6 +26,8 @@ use MuckiFacilityPlugin\Services\Content\BackupRepository;
 use MuckiFacilityPlugin\Services\Content\BackupRepositoryChecks;
 use MuckiFacilityPlugin\Services\Helper;
 use MuckiFacilityPlugin\Services\ManageRepository;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
 use MuckiFacilityPlugin\Services\RepositoryStats;
 use MuckiFacilityPlugin\Services\SettingsInterface;
 use MuckiRestic\Entity\Result\ResultEntity;
@@ -38,6 +40,13 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class LifecycleEventDispatchTest extends TestCase
 {
+    use CreatesLocationConfigurator;
+
+    protected function tearDown(): void
+    {
+        $this->removeLocationProjectDir();
+    }
+
     public function testBackupLifecycleEventsAreDispatchedInOrder(): void
     {
         $repositoryId = Uuid::randomHex();
@@ -659,6 +668,7 @@ class LifecycleEventDispatchTest extends TestCase
             $this->createMock(SettingsInterface::class),
             $this->createMock(Helper::class),
             $eventDispatcher,
+            $this->createLocationConfigurator(),
             $manageClient
         ) extends ManageRepository {
             public function __construct(
@@ -669,6 +679,7 @@ class LifecycleEventDispatchTest extends TestCase
                 SettingsInterface $pluginSettings,
                 Helper $pluginHelper,
                 EventDispatcher $eventDispatcher,
+                RepositoryLocationConfigurator $locationConfigurator,
                 private readonly Manage $manageClient
             ) {
                 parent::__construct(
@@ -678,7 +689,8 @@ class LifecycleEventDispatchTest extends TestCase
                     $backupRepositoryChecks,
                     $pluginSettings,
                     $pluginHelper,
-                    $eventDispatcher
+                    $eventDispatcher,
+                    $locationConfigurator
                 );
             }
 

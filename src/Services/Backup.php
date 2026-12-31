@@ -337,6 +337,10 @@ class Backup
             if($backupRepository === null || empty($backupRepository->getMirrorS3ConnectionId())) {
                 return;
             }
+            // SFTP/S3 repositories are never mirrored
+            if(!$backupRepository->hasLocalRepositoryFolder()) {
+                return;
+            }
             $this->messageBus->dispatch(new MirrorRepositoryMessage($backupRepositoryId, $checkId));
         } catch (\Throwable $e) {
             $this->logger->error(
@@ -369,7 +373,7 @@ class Backup
         $dbDumpPath = $this->pluginSettings->getBackupPath(
             false,
             $createBackup->getDbDumpPath(),
-            $createBackup->hasRepositoryPath() ? $createBackup->getRepositoryPath() : null,
+            $createBackup->getLocalRepositoryPath(),
             $createBackup->hasRestorePath() ? $createBackup->getRestorePath() : null
         );
         if(!$this->pluginHelper->deleteDirectory($dbDumpPath)) {
@@ -786,6 +790,7 @@ class Backup
             $createBackup->setPostBackupFailOnError($backupRepository->isPostBackupFailOnError());
             $createBackup->setDatabaseConnectionId($backupRepository->getDatabaseConnectionId());
             $createBackup->setExcludePatterns($backupRepository->getExcludePatterns());
+            $createBackup->setLocationFrom($backupRepository);
         }
 
         return $createBackup;
@@ -809,6 +814,7 @@ class Backup
             $createBackup->setBackupType(BackupTypes::FILES->value);
             $createBackup->setRepositoryPath($backupRepository->getRepositoryPath());
             $createBackup->setRepositoryPassword($backupRepository->getRepositoryPassword());
+            $createBackup->setLocationFrom($backupRepository);
         } else {
 
             if($this->servicesCliOutput->isCli()) {

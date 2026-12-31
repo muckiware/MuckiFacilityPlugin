@@ -149,7 +149,11 @@ What happens:
   (__Adopt__ copies them into the backup paths; save to keep them).
 
 Requirements and notes:
-- Only local paths are supported (no `sftp:`, `s3:` or other restic backends).
+- Local folders, SSH/SFTP and S3 repositories can be taken over: choose the location in the dialog like on
+  the create page (see [Repository locations](#repository-locations-local-sshsftp-s3)). For SSH and S3 the
+  folder checks below do not apply; the repository is only read with `restic snapshots`, a repository at the
+  same location (type, connection, bucket and path) is rejected as duplicate. Other restic backends (rest
+  server, ...) are not supported.
 - The web server user (the user running the shop and the worker) needs write permission on the
   repository folder. Otherwise the takeover is rejected with a message in the dialog and no record is
   created. A repository that is already managed is rejected as well. The duplicate check matches the
@@ -167,6 +171,80 @@ Requirements and notes:
   also fill it manually with `bin/console muckiware:backup:check <backupRepositoryId>` and
   `bin/console muckiware:repository:stats <backupRepositoryId>`. When the check is finished an
   administration notification appears.
+
+## Repository locations (local, SSH/SFTP, S3)
+A repository is either a folder on the shop server (**Local**, as before), a folder on another server reached
+by SSH (**SSH**, restic backend `sftp`) or a bucket/prefix in S3 compatible storage (**S3**). restic writes
+directly to the chosen location. Backups (files and database), schedule, pre/post commands, check, snapshots,
+forget/prune, restore into the local restore path (including folder tree and download), statistics, result
+mails, dashboard cards and the `muckiware:*` commands work the same for all three locations.
+
+The location is chosen on the create page (and in the takeover dialog) before the repository path:
+- **Local**: path with folder browser, unchanged.
+- **SSH**: an SSH connection and the path of the repository on that server.
+- **S3**: an S3 connection, the bucket and an optional prefix (empty = bucket root).
+
+The location of an existing repository cannot be changed; create a new repository instead. Existing
+repositories are local. `restic init` of an external repository never overwrites: if a repository already
+exists at the target, the creation fails and you can take it over instead.
+
+### SSH connections
+Tab **SSH connections** of the backup module: name, host, port (default 22), user, key source and private key.
+1. Enter the connection and click **Fetch host key**. The dialog shows the key type and the SHA256 fingerprint
+   of the server; compare it with the fingerprint from the server or your hosting provider
+   (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) and **Confirm**. The host key is stored when the
+   connection is saved.
+2. Save, then **Test connection**: logs in with the key and strict host key checking and opens the SFTP
+   subsystem.
+
+Every restic call checks the host strictly against the confirmed key. When the host key of the server changes,
+every run fails with "Host key verification failed"; confirm the new key in the SSH connection. Changing host,
+port or user requires the private key again and clears the confirmed host key.
+
+| Source      | Content                                    | Restriction                                          |
+|:------------|:-------------------------------------------|:-----------------------------------------------------|
+| `encrypted` | the private key, stored as ciphertext      | needs `MUWA_FACILITY_SECRET` (see above)             |
+| `env`       | name of an environment variable            | the name must start with `MUWA_SSH_`                 |
+| `file`      | path of a file containing the private key  | the file must live under `<projectDir>/var/secrets/` |
+
+Notes and limitations:
+- **The private key must not have a passphrase.** ssh runs non-interactively (`BatchMode=yes`) and cannot ask
+  for it; keys with a passphrase are rejected on save. Create a dedicated key for the backup user, e.g.
+  `ssh-keygen -t ed25519 -N "" -f muwa-backup`, and add the public key to `~/.ssh/authorized_keys` on the server.
+  The key is still stored encrypted (source `encrypted`).
+- **No IPv6 addresses as host.** Use a host name or an IPv4 address.
+- No password login, no ssh-agent, no `~/.ssh/config` or `~/.ssh/known_hosts` of the web server user.
+- The server needs the SFTP subsystem (OpenSSH: `Subsystem sftp ...`, enabled by default).
+- The key and the known_hosts line exist on disk only during a single restic call, in
+  `<projectDir>/var/muwa-remote/` (directory 0700, files 0600, random names), and are deleted right afterwards.
+  Leftovers of killed processes are removed once they are older than the restic timeout plus one hour.
+- The private key is never sent back to the administration and is masked, like the credential file paths and
+  the repository password, in error messages, run history, result mails and notifications.
+
+### S3 repositories
+S3 repositories use the connections of the tab **S3 connections** (see [S3 mirror](#s3-mirror)). An S3
+repository must not overlap with another S3 repository or with the mirror target of another repository (same
+connection or endpoint, same bucket, prefix equal, above or below): the mirror deletes what is missing locally.
+Such a target is rejected with `MUWA_REMOTE_TARGET_OVERLAP` (create) or `MUWA_TAKEOVER_TARGET_OVERLAP`
+(takeover), naming the other repository.
+
+### What only works for local repositories
+- **S3 mirror**: only local repositories can be mirrored. The mirror section is hidden for external
+  repositories, the API and `muckiware:repository:upload` reject them.
+- The folder browser for the repository path (external paths are plain text fields).
+- The repository size comes from the file system for local repositories and from `restic stats --mode raw-data`
+  for external ones.
+
+### Example: 3-2-1 backup
+Three copies, two media, one off-site:
+
+```
+Repository A  Local  /var/backups/shop  + S3 mirror -> bucket "shop-mirror"   (copy 1 + 2)
+Repository B  SSH    backup@nas:/srv/restic/shop  (same backup paths)          (copy 3)
+```
+
+Both repositories have their own schedule, snapshots, retention and restic run. Create repository B with the
+same backup paths as A, and keep the bucket of the mirror and the SSH server independent of the shop server.
 
 ## Create Backup
 ### cli

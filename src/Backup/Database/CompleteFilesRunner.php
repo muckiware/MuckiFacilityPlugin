@@ -184,7 +184,7 @@ class CompleteFilesRunner implements BackupInterface, DumpFailureAwareInterface,
         $backupPath = $this->pluginSettings->getBackupPath(
             $useSubFolder,
             $this->createBackup->getDbDumpPath(),
-            $this->createBackup->hasRepositoryPath() ? $this->createBackup->getRepositoryPath() : null,
+            $this->createBackup->getLocalRepositoryPath(),
             $this->createBackup->hasRestorePath() ? $this->createBackup->getRestorePath() : null
         );
         $backupDateTimeStamp = $this->pluginSettings->getDateTimestamp();

@@ -17,10 +17,12 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityIdTrait;
 use MuckiFacilityPlugin\Core\Defaults as PluginDefaults;
 use MuckiFacilityPlugin\Core\BackupTypes;
 use MuckiFacilityPlugin\Core\PasswordSource;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Entity\ForgetTypes;
 use MuckiFacilityPlugin\Entity\BackupPathEntity;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleEntity;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionEntity;
+use MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionEntity;
 use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionEntity;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsCollection;
 
@@ -569,6 +571,57 @@ class BackupRepositoryEntity extends Entity
     protected ?S3ConnectionEntity $mirrorS3Connection = null;
 
     protected ?BackupRepositoryUploadsCollection $uploads = null;
+
+    /**
+     * @var string one of MuckiFacilityPlugin\Core\RepositoryLocation (local, sftp, s3)
+     */
+    protected string $locationType = 'local';
+
+    protected ?string $sshConnectionId = null;
+
+    protected ?SshConnectionEntity $sshConnection = null;
+
+    protected ?string $s3ConnectionId = null;
+
+    protected ?S3ConnectionEntity $s3Connection = null;
+
+    protected ?string $s3Bucket = null;
+
+    public function getLocationType(): string { return $this->locationType; }
+
+    /**
+     * Everything but a known local location counts as "no local folder" (unknown values must never be handed to the
+     * local path rules or the file system).
+     */
+    public function hasLocalRepositoryFolder(): bool
+    {
+        return RepositoryLocation::tryFrom($this->locationType === '' ? 'local' : $this->locationType) === RepositoryLocation::LOCAL;
+    }
+
+    /**
+     * The repository path for the local path rules (Settings): only set for local repositories, null for SFTP/S3
+     * where the path lives on another host.
+     */
+    public function getLocalRepositoryPath(): ?string
+    {
+        return $this->hasLocalRepositoryFolder() ? $this->getRepositoryPath() : null;
+    }
+    public function setLocationType(string $locationType): void { $this->locationType = $locationType; }
+
+    public function getSshConnectionId(): ?string { return $this->sshConnectionId; }
+    public function setSshConnectionId(?string $sshConnectionId): void { $this->sshConnectionId = $sshConnectionId; }
+
+    public function getSshConnection(): ?SshConnectionEntity { return $this->sshConnection; }
+    public function setSshConnection(?SshConnectionEntity $sshConnection): void { $this->sshConnection = $sshConnection; }
+
+    public function getS3ConnectionId(): ?string { return $this->s3ConnectionId; }
+    public function setS3ConnectionId(?string $s3ConnectionId): void { $this->s3ConnectionId = $s3ConnectionId; }
+
+    public function getS3Connection(): ?S3ConnectionEntity { return $this->s3Connection; }
+    public function setS3Connection(?S3ConnectionEntity $s3Connection): void { $this->s3Connection = $s3Connection; }
+
+    public function getS3Bucket(): ?string { return $this->s3Bucket; }
+    public function setS3Bucket(?string $s3Bucket): void { $this->s3Bucket = $s3Bucket; }
 
     public function getMirrorS3ConnectionId(): ?string { return $this->mirrorS3ConnectionId; }
     public function setMirrorS3ConnectionId(?string $mirrorS3ConnectionId): void

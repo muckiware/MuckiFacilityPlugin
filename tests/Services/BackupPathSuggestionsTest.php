@@ -100,7 +100,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testPathsAreDeduplicatedAndSortedByLastSeen(): void
     {
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00.123456789Z', ['/srv/old'], 'host-old'),
             $this->snapshot('2026-03-01T12:00:00+02:00', ['/srv/shared', '/srv/new'], 'host-new'),
             $this->snapshot('2026-02-01T10:00:00Z', ['/srv/shared'], 'host-mid'),
@@ -121,7 +121,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testPathWithCommaStaysOnePath(): void
     {
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', ['/srv/a,b']),
         ]);
 
@@ -140,7 +140,7 @@ class BackupPathSuggestionsTest extends TestCase
         $missing = $this->root . '/missing';
 
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', [$dir, $file, $missing]),
         ]);
 
@@ -155,7 +155,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testConfiguredPathsAreMarked(): void
     {
         $this->givenRepository([['backupPath' => '/srv/configured/']]);
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', ['/srv/configured', '/srv/other']),
         ]);
 
@@ -169,7 +169,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testDumpFolderIsFiltered(): void
     {
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', [self::DUMP_FOLDER, '/srv/keep']),
         ]);
 
@@ -181,7 +181,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testUninitializedRestorePathStillFiltersDumpFolderWithoutError(): void
     {
         $this->givenRepository([], false);
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', [self::DUMP_FOLDER, '/srv/keep']),
         ]);
         $this->logger->expects($this->never())->method('error');
@@ -198,7 +198,7 @@ class BackupPathSuggestionsTest extends TestCase
         for ($i = 0; $i < 205; $i++) {
             $paths[] = '/srv/path-' . $i;
         }
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', $paths),
         ]);
 
@@ -212,7 +212,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testResticFailureReturnsEmptyListWithError(): void
     {
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willThrowException(
+        $this->manageRepository->method('readRepositorySnapshots')->willThrowException(
             new \RuntimeException('restic failed with ' . self::PASSWORD)
         );
         $this->logger->expects($this->atLeastOnce())->method('error');
@@ -238,7 +238,7 @@ class BackupPathSuggestionsTest extends TestCase
             new Helper()
         );
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([
             $this->snapshot('2026-01-01T10:00:00Z', ['/srv/keep']),
         ]);
 
@@ -261,7 +261,7 @@ class BackupPathSuggestionsTest extends TestCase
     public function testRepositoryWithoutSnapshotsReturnsEmptyListWithoutError(): void
     {
         $this->givenRepository();
-        $this->manageRepository->method('readSnapshots')->willReturn([]);
+        $this->manageRepository->method('readRepositorySnapshots')->willReturn([]);
 
         $result = $this->suggestions->collect($this->repositoryId);
 
