@@ -35,17 +35,18 @@ use MuckiFacilityPlugin\Services\ManageRepository;
 use MuckiFacilityPlugin\Services\Remote\RemoteCredentialFiles;
 use MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator;
 use MuckiFacilityPlugin\Services\RestoreSnapshot;
+use MuckiFacilityPlugin\tests\TestCaseBase\Defaults as TestCaseBaseDefaults;
 
 /**
  * SFTP repositories end to end through the plugin services (init -> backup -> snapshots -> restore -> forget) with
- * the real restic binary. ssh is replaced by the fake scripts of the library (muckiware/restic, tests/Fixtures),
- * put first in PATH:
+ * the real restic binary shipped with the plugin (no installed restic needed). ssh is replaced by the fake scripts of
+ * the library (muckiware/restic, tests/Fixtures), put first in PATH:
  *
  * - Fixtures/sftp/ssh serves the local file system with OpenSSH's sftp-server instead of connecting. It does not
  *   check host keys. The lifecycle test is skipped without sftp-server (Debian/Ubuntu: openssh-sftp-server; in
  *   ddev: `webimage_extra_packages: [openssh-sftp-server]`).
  * - Fixtures/sshprobe/ssh emulates OpenSSH's StrictHostKeyChecking against the `UserKnownHostsFile` restic passes
- *   on: the wrong-host-key run uses it, so it needs restic but no sftp-server.
+ *   on: the wrong-host-key run uses it, so it needs no sftp-server.
  *
  * Review Focus 1, 2: the stored run error, the result mail message/summary and the admin notifications contain
  * neither the private key nor a credential path (`var/muwa-remote/`).
@@ -140,6 +141,7 @@ KEY;
         $this->setEnvironment('FAKE_SSH_SFTP_SERVER', $sftpServer);
         $this->setEnvironment('FAKE_SSH_LOG', $this->workDir . '/ssh-arguments.log');
         $this->createWorkDirectories();
+        $this->useBundledRestic();
         $credentialFilesBefore = $this->credentialFiles();
 
         $sshConnectionId = $this->saveSshConnection($this->readFixture('sftp/known_hosts_ed25519'));
@@ -179,6 +181,7 @@ KEY;
         // the "server" presents another key than the confirmed one
         $this->setEnvironment('FAKE_SSH_SERVER_KEY_FILE', $this->getFixturesDir() . '/sftp/known_hosts_other');
         $this->createWorkDirectories();
+        $this->useBundledRestic();
         $credentialFilesBefore = $this->credentialFiles();
 
         $sshConnectionId = $this->saveSshConnection($this->readFixture('sftp/known_hosts_ed25519'));
@@ -509,6 +512,19 @@ KEY;
     private function useFakeSsh(string $fixture): void
     {
         $this->setEnvironment('PATH', $this->getFixturesDir() . '/' . $fixture . PATH_SEPARATOR . (string) getenv('PATH'));
+    }
+
+    /**
+     * The services call `restic` through PATH. The binary shipped with the plugin is used under that name, so the test
+     * depends neither on an installed restic (CI has none) nor on its version.
+     */
+    private function useBundledRestic(): void
+    {
+        $binDir = $this->workDir . '/bin';
+        mkdir($binDir, 0700);
+        self::assertFileExists(TestCaseBaseDefaults::getResticPath());
+        symlink(TestCaseBaseDefaults::getResticPath(), $binDir . '/restic');
+        $this->setEnvironment('PATH', $binDir . PATH_SEPARATOR . (string) getenv('PATH'));
     }
 
     /**
