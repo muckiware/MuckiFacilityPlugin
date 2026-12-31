@@ -38,7 +38,7 @@ use MuckiFacilityPlugin\Services\RestoreSnapshot;
 
 /**
  * SFTP repositories end to end through the plugin services (init -> backup -> snapshots -> restore -> forget) with
- * the real restic binary. ssh is replaced by the fake scripts of the library (vendor/muckiware/restic/tests/Fixtures),
+ * the real restic binary. ssh is replaced by the fake scripts of the library (muckiware/restic, tests/Fixtures),
  * put first in PATH:
  *
  * - Fixtures/sftp/ssh serves the local file system with OpenSSH's sftp-server instead of connecting. It does not
@@ -171,7 +171,7 @@ KEY;
     public function testRunWithWrongHostKeyFailsWithoutLeakingKeyOrCredentialPaths(): void
     {
         if (!is_file($this->getFixturesDir() . '/sshprobe/ssh')) {
-            self::markTestSkipped('ssh fixtures of muckiware/restic not installed (vendor/muckiware/restic/tests/Fixtures)');
+            self::markTestSkipped('ssh fixtures of muckiware/restic not installed (' . $this->getFixturesDir() . ')');
         }
         // guard first: with a split known_hosts option the fake ssh would wait on stdin forever
         $this->assertKnownHostsPathReachesSshAsOneArgument();
@@ -511,9 +511,17 @@ KEY;
         $this->setEnvironment('PATH', $this->getFixturesDir() . '/' . $fixture . PATH_SEPARATOR . (string) getenv('PATH'));
     }
 
+    /**
+     * Located through the loaded library class: muckiware/restic is installed in the vendor directory of the project
+     * or in the one of the plugin itself (CI, zip installation).
+     */
     private function getFixturesDir(): string
     {
-        return $this->projectDir . '/vendor/muckiware/restic/tests/Fixtures';
+        $classFile = (new \ReflectionClass(SftpRepository::class))->getFileName();
+        self::assertIsString($classFile);
+
+        // <library>/src/Library/CommandLine/SftpRepository.php
+        return dirname($classFile, 4) . '/tests/Fixtures';
     }
 
     private function readFixture(string $name): string
