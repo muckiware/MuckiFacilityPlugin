@@ -75,6 +75,13 @@ class S3ConnectionDefinition extends EntityDefinition
                 'mirror_s3_connection_id'
             ))->addFlags(new RestrictDelete()),
 
+            // repositories that live in a bucket of this connection (location_type = s3)
+            (new OneToManyAssociationField(
+                'locationBackupRepositories',
+                BackupRepositoryDefinition::class,
+                's3_connection_id'
+            ))->addFlags(new RestrictDelete()),
+
             new CreatedAtField(),
             new UpdatedAtField()
         ]);

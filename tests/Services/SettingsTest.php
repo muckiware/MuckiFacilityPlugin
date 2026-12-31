@@ -556,4 +556,32 @@ class SettingsTest extends TestCase
             $logger ?? $this->createMock(LoggerInterface::class)
         );
     }
+
+    public function testRemoteRepositoryPathNeverOverlapsADumpPath(): void
+    {
+        $sftp = new \MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryEntity();
+        $sftp->setRepositoryPath('/srv/restic');
+        $sftp->setLocationType('sftp');
+        $local = clone $sftp;
+        $local->setLocationType('local');
+
+        $settings = $this->createSettings();
+
+        $this->assertNull($sftp->getLocalRepositoryPath());
+        $this->assertNull($settings->getOwnDumpPathRejection('/srv/restic', $sftp->getLocalRepositoryPath()));
+        $this->assertSame(
+            DumpPathRejection::OVERLAPS_REPOSITORY_OR_RESTORE_PATH,
+            $settings->getOwnDumpPathRejection('/srv/restic', $local->getLocalRepositoryPath())
+        );
+    }
+
+    public function testRepositorySettingsHandRemotePathsNotToThePathRules(): void
+    {
+        $settings = new \MuckiFacilityPlugin\Entity\BackupRepositorySettings();
+        $this->assertNull($settings->getLocalRepositoryPath(), 'path not set');
+        $settings->setRepositoryPath('/srv/restic');
+        $this->assertSame('/srv/restic', $settings->getLocalRepositoryPath());
+        $settings->setLocation(\MuckiFacilityPlugin\Core\RepositoryLocation::S3);
+        $this->assertNull($settings->getLocalRepositoryPath());
+    }
 }

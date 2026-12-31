@@ -23,6 +23,9 @@ Shopware.Component.register('muwa-database-connection-detail', () => import('./p
 Shopware.Component.register('muwa-s3-connection-select', () => import('./component/muwa-s3-connection-select'));
 Shopware.Component.register('muwa-s3-connection-list', () => import('./page/muwa-s3-connection-list'));
 Shopware.Component.register('muwa-s3-connection-detail', () => import('./page/muwa-s3-connection-detail'));
+Shopware.Component.register('muwa-ssh-connection-select', () => import('./component/muwa-ssh-connection-select'));
+Shopware.Component.register('muwa-ssh-connection-list', () => import('./page/muwa-ssh-connection-list'));
+Shopware.Component.register('muwa-ssh-connection-detail', () => import('./page/muwa-ssh-connection-detail'));
 
 Shopware.Module.register('muwa-backup-repository', {
 
@@ -97,6 +100,22 @@ Shopware.Module.register('muwa-backup-repository', {
         s3ConnectionDetail: {
             component: 'muwa-s3-connection-detail',
             path: 's3-connection/detail/:id',
+            meta: {
+                parentPath: 'muwa.backup.repository.index',
+                privilege: 'muwa_backup_repository.viewer'
+            }
+        },
+        sshConnectionCreate: {
+            component: 'muwa-ssh-connection-detail',
+            path: 'ssh-connection/create',
+            meta: {
+                parentPath: 'muwa.backup.repository.index',
+                privilege: 'muwa_backup_repository.creator'
+            }
+        },
+        sshConnectionDetail: {
+            component: 'muwa-ssh-connection-detail',
+            path: 'ssh-connection/detail/:id',
             meta: {
                 parentPath: 'muwa.backup.repository.index',
                 privilege: 'muwa_backup_repository.viewer'

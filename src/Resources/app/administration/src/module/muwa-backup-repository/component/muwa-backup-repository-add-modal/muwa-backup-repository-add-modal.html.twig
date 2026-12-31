@@ -41,12 +41,58 @@
                     {{ $t('muwa-backup-repository.takeover.hint') }}
                 </sw-alert>
 
+                {# From 6.7 on sw-select-field renders mt-select (modelValue, :options with value/label). #}
+                <sw-select-field
+                    v-if="isV6700"
+                    v-model="locationType"
+                    :options="locationOptions"
+                    :label="$t('muwa-backup-repository.location.label')"
+                />
+                <sw-select-field
+                    v-if="isV6600 && !isV6700"
+                    v-model:value="locationType"
+                    type="select"
+                    :options="locationOptions"
+                    :label="$t('muwa-backup-repository.location.label')"
+                />
+
+                <muwa-ssh-connection-select
+                    v-if="locationType === 'sftp'"
+                    v-model="sshConnectionId"
+                />
+                <template v-if="locationType === 's3'">
+                    <muwa-s3-connection-select
+                        v-model:value="s3ConnectionId"
+                        :allow-none="false"
+                        :label="$t('muwa-backup-repository.location.s3ConnectionLabel')"
+                    />
+                    <sw-text-field
+                        v-model:value="s3Bucket"
+                        :label="$t('muwa-backup-repository.location.s3BucketLabel')"
+                        maxlength="255"
+                        required
+                    />
+                </template>
+
                 <muwa-backup-repository-path-field
+                    v-if="locationType === 'local'"
                     v-model:value="repositoryPath"
                     :label="$t('muwa-backup-repository.takeover.repositoryPathLabel')"
                     maxlength="255"
                     required
                 />
+                <template v-else>
+                    <sw-text-field
+                        v-model:value="repositoryPath"
+                        :label="locationType === 'sftp' ? $t('muwa-backup-repository.location.remotePathSftpLabel') : $t('muwa-backup-repository.location.remotePathS3Label')"
+                        maxlength="255"
+                        :required="locationType === 'sftp'"
+                    />
+                    {# no :help-text in sw-modal (6.7 rendering bug), plain hint instead #}
+                    <p class="muwa-backup-repository-add-modal__hint">
+                        {{ locationType === 'sftp' ? $t('muwa-backup-repository.location.remotePathSftpDescription') : $t('muwa-backup-repository.location.remotePathS3Description') }}
+                    </p>
+                </template>
 
                 <sw-password-field
                     v-model:value="repositoryPassword"

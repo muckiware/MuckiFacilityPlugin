@@ -214,6 +214,39 @@ class BackupTest extends TestCase
         static::assertSame(['*.sql'], $settings->getExcludePatterns(), 'restored for the file paths');
     }
 
+    /**
+     * Every path that builds a library client takes the location from the repository, the check included.
+     */
+    public function testPrepareCreateAndCheckBackupCarryTheLocation(): void
+    {
+        $backupRepositoryId = Uuid::randomHex();
+        $entity = CreateBackup::getBackupRepositoryEntity(BackupTypes::FILES->value, $backupRepositoryId);
+        $entity->setName('Remote');
+        $entity->setLocationType('sftp');
+        $entity->setSshConnectionId('0190a1b2c3d4e5f60718293a4b5c6d7e');
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+        $service = $this->createBackupServiceWith($backupRepository);
+
+        foreach ([$service->prepareCreateBackup($backupRepositoryId), $service->prepareCheckBackup($backupRepositoryId)] as $settings) {
+            static::assertSame(\MuckiFacilityPlugin\Core\RepositoryLocation::SFTP, $settings->getLocation());
+            static::assertSame('0190a1b2c3d4e5f60718293a4b5c6d7e', $settings->getSshConnectionId());
+        }
+    }
+
+    public function testPrepareCreateBackupRejectsAnUnknownLocation(): void
+    {
+        $backupRepositoryId = Uuid::randomHex();
+        $entity = CreateBackup::getBackupRepositoryEntity(BackupTypes::FILES->value, $backupRepositoryId);
+        $entity->setName('Broken');
+        $entity->setLocationType('ftp');
+        $backupRepository = $this->createMock(BackupRepository::class);
+        $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
+
+        $this->expectException(\MuckiFacilityPlugin\Exception\RemoteLocationException::class);
+        $this->createBackupServiceWith($backupRepository)->prepareCreateBackup($backupRepositoryId);
+    }
+
     private function createBackupServiceWith(
         BackupRepository $backupRepository,
         ?BackupRunnerFactory $factory = null,
@@ -670,12 +703,14 @@ class BackupTest extends TestCase
         ?string $mirrorConnectionId,
         MessageBusInterface $bus,
         array &$sequence,
-        ?\Throwable $snapshotsError = null
+        ?\Throwable $snapshotsError = null,
+        string $locationType = 'local'
     ): BackupService
     {
         $repositoryId = 'repo-id';
         $entity = new BackupRepositoryEntity();
         $entity->setId($repositoryId);
+        $entity->setLocationType($locationType);
         $entity->setMirrorS3ConnectionId($mirrorConnectionId);
         $backupRepository = $this->createMock(BackupRepository::class);
         $backupRepository->method('getBackupRepositoryById')->willReturn($entity);
@@ -738,6 +773,28 @@ class BackupTest extends TestCase
         $this->createMirrorBackupService('conn-id', $bus, $sequence)->createBackup($this->createMirrorSettings(), false);
 
         static::assertSame(['snapshots', 'stats', 'mirror'], $sequence);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function externalLocations(): array
+    {
+        return ['sftp' => ['sftp'], 's3' => ['s3']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('externalLocations')]
+    public function testNoMirrorMessageForExternalRepository(string $locationType): void
+    {
+        $sequence = [];
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(static::never())->method('dispatch');
+
+        // even a stale mirror target (set before the repository became external) must not be queued
+        $this->createMirrorBackupService('conn-id', $bus, $sequence, null, $locationType)
+            ->createBackup($this->createMirrorSettings(), false);
+
+        static::assertSame(['snapshots', 'stats'], $sequence);
     }
 
     public function testNoMirrorMessageWithoutConnection(): void

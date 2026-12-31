@@ -650,6 +650,29 @@ class RepositoryMirrorTest extends TestCase
         self::assertSame([], $this->notifications);
     }
 
+    public function testExternalRepositoryIsNeverMirrored(): void
+    {
+        $this->repository?->setLocationType('s3');
+        $this->connections->expects(self::never())->method('getById');
+
+        self::assertNull($this->mirror()->mirror(self::REPOSITORY_ID, 'cli', null, true));
+        self::assertSame([], $this->operations);
+        self::assertSame([], $this->saved);
+        self::assertSame([], $this->events);
+    }
+
+    public function testIsRemoteRepository(): void
+    {
+        $mirror = $this->mirror();
+        self::assertFalse($mirror->isRemoteRepository(self::REPOSITORY_ID));
+
+        $this->repository?->setLocationType('sftp');
+        self::assertTrue($mirror->isRemoteRepository(self::REPOSITORY_ID));
+
+        $this->repository = null;
+        self::assertFalse($mirror->isRemoteRepository(self::REPOSITORY_ID));
+    }
+
     public function testUnknownRepositoryReturnsNull(): void
     {
         $this->repository = null;

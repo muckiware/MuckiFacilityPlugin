@@ -28,9 +28,21 @@ use MuckiFacilityPlugin\Services\Content\BackupRepositoryChecks;
 use MuckiFacilityPlugin\Services\Helper as PluginHelper;
 use MuckiFacilityPlugin\Services\ManageRepository;
 use MuckiFacilityPlugin\Services\SettingsInterface;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationConfigurator;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\CreatesLocationConfigurator;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\RecordingBackup;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\RecordingLocalUnlock;
+use MuckiFacilityPlugin\tests\Services\Remote\Support\RecordingManage;
+use MuckiRestic\Core\RepositoryLocationTypes;
+use MuckiRestic\Library\Backup\AmazonS3 as AmazonS3BackupClient;
+use MuckiRestic\Library\Backup\Sftp as SftpBackupClient;
 
 class ManageRepositoryTest extends TestCase
 {
+    use CreatesLocationConfigurator;
+
     private LoggerInterface&MockObject $logger;
     private BackupRepository&MockObject $backupRepository;
     private BackupRepositoryChecks&MockObject $checks;
@@ -45,6 +57,11 @@ class ManageRepositoryTest extends TestCase
         $this->helper = $this->createMock(PluginHelper::class);
         $this->settings = $this->createMock(SettingsInterface::class);
         $this->settings->method('hasOwnResticBinaryPath')->willReturn(false);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeLocationProjectDir();
     }
 
     public function testSnapshotBytesSumUpTheSnapshotsOfTheRun(): void
@@ -66,7 +83,9 @@ class ManageRepositoryTest extends TestCase
     private function service(
         ?Manage $manage,
         ?Backup $backup = null,
-        ?LocalBackupClient $unlock = null
+        ?LocalBackupClient $unlock = null,
+        ?RepositoryLocationConfigurator $configurator = null,
+        ?\Closure $manageFactory = null
     ): ManageRepository
     {
         return new class(
@@ -77,9 +96,11 @@ class ManageRepositoryTest extends TestCase
             $this->settings,
             $this->helper,
             $this->createMock(EventDispatcherInterface::class),
+            $configurator ?? $this->createLocationConfigurator(),
             $manage,
             $backup,
-            $unlock
+            $unlock,
+            $manageFactory
         ) extends ManageRepository {
             public function __construct(
                 LoggerInterface $logger,
@@ -89,15 +110,21 @@ class ManageRepositoryTest extends TestCase
                 SettingsInterface $settings,
                 PluginHelper $helper,
                 EventDispatcherInterface $dispatcher,
+                RepositoryLocationConfigurator $configurator,
                 private readonly ?Manage $manage,
                 private readonly ?Backup $backup,
-                private readonly ?LocalBackupClient $unlock
+                private readonly ?LocalBackupClient $unlock,
+                private readonly ?\Closure $manageFactory
             ) {
-                parent::__construct($logger, $backupRepository, $snapshots, $checks, $settings, $helper, $dispatcher);
+                parent::__construct($logger, $backupRepository, $snapshots, $checks, $settings, $helper, $dispatcher, $configurator);
             }
 
             protected function createManageClient(): Manage
             {
+                if ($this->manageFactory !== null) {
+                    return ($this->manageFactory)();
+                }
+
                 return $this->manage ?? throw new \LogicException('no manage client expected');
             }
 
@@ -106,9 +133,14 @@ class ManageRepositoryTest extends TestCase
                 return $this->backup ?? throw new \LogicException('no backup client expected');
             }
 
-            protected function createUnlockClient(): LocalBackupClient
+            protected function createUnlockClient(RepositoryLocation $location): LocalBackupClient
             {
                 return $this->unlock ?? throw new \LogicException('no unlock client expected');
+            }
+
+            public function unlockClientFor(RepositoryLocation $location): object
+            {
+                return parent::createUnlockClient($location);
             }
         };
     }
@@ -231,5 +263,251 @@ class ManageRepositoryTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('locked');
         $this->service(null, null, $unlock)->unlockRepository('id1');
+    }
+
+    private function localEntity(): BackupRepositoryEntity
+    {
+        @mkdir('/tmp/muwa-cmdline-repo');
+        $entity = new BackupRepositoryEntity();
+        $entity->setRepositoryPath('/tmp/muwa-cmdline-repo');
+        $entity->setRepositoryPassword('pw');
+        $entity->setForgetDaily(7);
+        $entity->setForgetWeekly(4);
+        $entity->setForgetMonthly(12);
+        $entity->setForgetYearly(2);
+
+        return $entity;
+    }
+
+    /**
+     * Review Focus 5: command lines of existing local repositories stay byte-identical. The literals were captured
+     * from the clients before the location configurator existed.
+     */
+    public function testLocalCommandLineUnchanged(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->localEntity());
+        $this->helper->method('getCheckResults')->willReturn(['no errors were found']);
+        $clients = [];
+        $backup = new RecordingBackup();
+        $unlock = new RecordingLocalUnlock();
+        $service = $this->service(null, $backup, $unlock, null, static function () use (&$clients): Manage {
+            return $clients[] = new RecordingManage();
+        });
+
+        $service->getSnapshots('id');
+        $service->removeSnapshotById('id', 'abc123');
+        $service->cleanupRepository('id');
+        $service->forgetSnapshots('id');
+        $service->getRepositoryStatsById('id');
+        $service->checkRepositoryStructure('id');
+        $service->unlockRepository('id');
+        $service->readSnapshots('/tmp/muwa-cmdline-repo', 'pw');
+
+        $repo = '/tmp/muwa-cmdline-repo';
+        $passwordOnly = ['RESTIC_PASSWORD' => 'pw'];
+        $passwordAndRepo = ['RESTIC_PASSWORD' => 'pw', 'RESTIC_REPOSITORY' => $repo];
+        $expected = [
+            [['restic', '--repo=' . $repo, 'snapshots', '--json'], $passwordOnly],
+            [['restic', 'forget', '--repo=' . $repo, '--', 'abc123'], $passwordOnly],
+            [['restic', 'prune'], $passwordAndRepo],
+            [['restic', 'forget', '--repo=' . $repo, '--prune', '--json', '--keep-daily=7', '--keep-weekly=4', '--keep-monthly=12', '--keep-yearly=2'], $passwordOnly],
+            [['restic', 'stats', '--json'], $passwordAndRepo],
+            [['restic', '--repo=' . $repo, 'snapshots', '--no-lock', '--json'], $passwordOnly],
+        ];
+        static::assertCount(count($expected), $clients);
+        foreach ($expected as $index => [$args, $env]) {
+            static::assertCount(1, $clients[$index]->calls);
+            static::assertSame(RepositoryLocationTypes::LOCAL, $clients[$index]->calls[0]['type']);
+            static::assertSame($args, $clients[$index]->calls[0]['args'], 'manage call ' . $index);
+            static::assertSame($env, $clients[$index]->calls[0]['env'], 'manage call ' . $index);
+        }
+        static::assertSame([['restic', 'check']], array_column($backup->calls, 'args'));
+        static::assertSame([$passwordAndRepo], array_column($backup->calls, 'env'));
+        static::assertSame(RepositoryLocationTypes::LOCAL, $backup->calls[0]['type']);
+        static::assertSame([['restic', 'unlock']], array_column($unlock->calls, 'args'));
+        static::assertSame([$passwordAndRepo], array_column($unlock->calls, 'env'));
+    }
+
+    public function testReadSnapshotsWithRemoteTargetRunsAgainstTheSftpLocation(): void
+    {
+        $clients = [];
+        $service = $this->service(
+            null,
+            null,
+            null,
+            $this->createLocationConfigurator(self::sshConnection()),
+            static function () use (&$clients): Manage {
+                return $clients[] = new RecordingManage();
+            }
+        );
+
+        $service->readSnapshots('/srv/restic', 'pw', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
+
+        static::assertCount(1, $clients);
+        static::assertSame(RepositoryLocationTypes::SFTP, $clients[0]->calls[0]['type']);
+        static::assertContains('snapshots', $clients[0]->calls[0]['args']);
+        static::assertContains('--no-lock', $clients[0]->calls[0]['args']);
+        static::assertSame([], $this->credentialFiles());
+    }
+
+    public function testReadSnapshotsRemoteFailureIsSanitized(): void
+    {
+        $manage = $this->createMock(Manage::class);
+        $manage->method('getSnapshots')->willThrowException(new \RuntimeException('ssh failed with S3cr3t-Pw-XYZ'));
+
+        try {
+            $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()))
+                ->readSnapshots('/srv/restic', 'S3cr3t-Pw-XYZ', new RemoteTarget(RepositoryLocation::SFTP, self::SSH_CONNECTION_ID));
+            static::fail('expected exception');
+        } catch (\MuckiFacilityPlugin\Exception\RemoteLocationException $e) {
+            static::assertStringNotContainsString('S3cr3t-Pw-XYZ', $e->getMessage());
+            static::assertStringContainsString('ssh failed', $e->getMessage());
+            static::assertNull($e->getPrevious());
+        }
+    }
+
+    public function testUnlockClientMatchesTheLocation(): void
+    {
+        $service = $this->service(null);
+
+        static::assertInstanceOf(LocalBackupClient::class, $service->unlockClientFor(RepositoryLocation::LOCAL));
+        static::assertInstanceOf(SftpBackupClient::class, $service->unlockClientFor(RepositoryLocation::SFTP));
+        static::assertInstanceOf(AmazonS3BackupClient::class, $service->unlockClientFor(RepositoryLocation::S3));
+    }
+
+    private function sftpEntity(): BackupRepositoryEntity
+    {
+        $entity = new BackupRepositoryEntity();
+        $entity->setRepositoryPath('/srv/restic');
+        $entity->setRepositoryPassword('pw');
+        $entity->setLocationType('sftp');
+        $entity->setSshConnectionId(self::SSH_CONNECTION_ID);
+        $entity->setForgetDaily(7);
+        $entity->setForgetWeekly(0);
+        $entity->setForgetMonthly(0);
+        $entity->setForgetYearly(0);
+
+        return $entity;
+    }
+
+    public function testSftpRepositoryRunsEveryCallAgainstTheSftpLocation(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $this->helper->method('getCheckResults')->willReturn(['no errors were found']);
+        $clients = [];
+        $backup = new RecordingBackup();
+        $service = $this->service(
+            null,
+            $backup,
+            null,
+            $this->createLocationConfigurator(self::sshConnection()),
+            static function () use (&$clients): Manage {
+                return $clients[] = new RecordingManage();
+            }
+        );
+
+        $service->getSnapshots('id');
+        $service->removeSnapshotById('id', 'abc123');
+        $service->cleanupRepository('id');
+        $service->forgetSnapshots('id');
+        $service->checkRepositoryStructure('id');
+        $service->readRepositorySnapshots($this->sftpEntity());
+
+        static::assertCount(5, $clients);
+        foreach ($clients as $client) {
+            static::assertSame(RepositoryLocationTypes::SFTP, $client->calls[0]['type']);
+            static::assertStringContainsString(
+                'sftp://restic@backup.example.org:2222//srv/restic',
+                implode(' ', [...$client->calls[0]['args'], ...array_values($client->calls[0]['env'])])
+            );
+        }
+        static::assertSame(RepositoryLocationTypes::SFTP, $backup->calls[0]['type']);
+        static::assertSame([], $this->credentialFiles());
+    }
+
+    public function testRemoteErrorsAreLoggedWithoutCredentialPaths(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $manage = new RecordingManage();
+        $manage->onCall = static function (RecordingManage $client): void {
+            throw new \RuntimeException('ssh failed with key ' . $client->getSftpPrivateKeyPath());
+        };
+        $logged = [];
+        $this->logger->method('error')->willReturnCallback(static function (string $message) use (&$logged): void {
+            $logged[] = $message;
+        });
+
+        $output = $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()))->getSnapshots('id');
+
+        static::assertSame('', $output);
+        static::assertCount(1, $logged);
+        static::assertStringContainsString('ssh failed', $logged[0]);
+        static::assertStringNotContainsString('muwa-remote', $logged[0]);
+        static::assertSame([], $this->credentialFiles());
+    }
+
+    public function testUnlockUsesTheLocationOfTheRepository(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $configurator = $this->createLocationConfigurator(self::sshConnection());
+        $locations = [];
+        $service = new class(
+            $this->logger,
+            $this->backupRepository,
+            $this->createMock(BackupFileSnapshotsRepository::class),
+            $this->checks,
+            $this->settings,
+            $this->helper,
+            $this->createMock(EventDispatcherInterface::class),
+            $configurator,
+            $locations
+        ) extends ManageRepository {
+            /** @param list<RepositoryLocation> $locations */
+            public function __construct($a, $b, $c, $d, $e, $f, $g, $h, private array &$locations)
+            {
+                parent::__construct($a, $b, $c, $d, $e, $f, $g, $h);
+            }
+
+            protected function createUnlockClient(RepositoryLocation $location): LocalBackupClient
+            {
+                $this->locations[] = $location;
+
+                return new class extends LocalBackupClient {
+                    public function runUnlockCommand(): void
+                    {
+                    }
+                };
+            }
+        };
+
+        $service->unlockRepository('id');
+
+        static::assertSame([RepositoryLocation::SFTP], $locations);
+    }
+
+    public function testStatsOfSftpRepositoryDoNotRequireALocalFolder(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $manage = new RecordingManage();
+        $manage->output = '{"total_size": 1234}';
+
+        $service = $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()));
+
+        static::assertSame('{"total_size": 1234}', $service->getRepositoryStatsById('id'));
+        static::assertSame(RepositoryLocationTypes::SFTP, $manage->calls[0]['type']);
+    }
+
+    public function testRawDataSizeUsesRawDataModeOverSftp(): void
+    {
+        $this->backupRepository->method('getBackupRepositoryById')->willReturn($this->sftpEntity());
+        $manage = new RecordingManage();
+        $manage->output = '{"total_size": 1234, "total_file_count": 3}';
+
+        $service = $this->service($manage, null, null, $this->createLocationConfigurator(self::sshConnection()));
+
+        static::assertSame(1234, $service->getRepositoryRawDataSizeById('id'));
+        static::assertSame(RepositoryLocationTypes::SFTP, $manage->calls[0]['type']);
+        static::assertSame(\MuckiRestic\Core\StatsModes::RAW_DATA, $manage->getStatsMode());
+        static::assertSame([], $this->credentialFiles());
     }
 }

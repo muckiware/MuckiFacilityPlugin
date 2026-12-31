@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+use MuckiFacilityPlugin\Core\RepositoryLocation;
+use MuckiFacilityPlugin\Entity\RemoteTarget;
 use MuckiFacilityPlugin\Exception\RepositoryTakeoverException;
 use MuckiFacilityPlugin\Services\BackupPathSuggestions;
 use MuckiFacilityPlugin\Services\RepositoryTakeover;
@@ -56,7 +58,8 @@ class TakeoverBackupRepositoryController extends AbstractController
                 $id,
                 $this->readString($data, 'repositoryPath'),
                 $this->readString($data, 'repositoryPassword'),
-                $this->readString($data, 'restorePath')
+                $this->readString($data, 'restorePath'),
+                $this->readRemoteTarget($data)
             );
         } catch (RepositoryTakeoverException $exception) {
             return new JsonResponse(
@@ -89,6 +92,34 @@ class TakeoverBackupRepositoryController extends AbstractController
         }
 
         return new JsonResponse($this->backupPathSuggestions->collect($id));
+    }
+
+    /**
+     * Same input fields as the init route (locationType, sshConnectionId, s3ConnectionId, s3Bucket); missing or
+     * "local" means a local repository. The connections themselves are validated by the takeover.
+     *
+     * @throws RepositoryTakeoverException
+     */
+    protected function readRemoteTarget(RequestDataBag $data): ?RemoteTarget
+    {
+        $type = trim($this->readString($data, 'locationType'));
+        if ($type === '') {
+            return null;
+        }
+        $location = RepositoryLocation::tryFrom($type);
+        if ($location === null) {
+            throw new RepositoryTakeoverException(RepositoryTakeoverException::INVALID_INPUT, 'Unknown repository location');
+        }
+        if (!$location->isRemote()) {
+            return null;
+        }
+
+        return new RemoteTarget(
+            $location,
+            $location === RepositoryLocation::SFTP ? trim($this->readString($data, 'sshConnectionId')) : null,
+            $location === RepositoryLocation::S3 ? trim($this->readString($data, 's3ConnectionId')) : null,
+            $location === RepositoryLocation::S3 ? trim($this->readString($data, 's3Bucket')) : null
+        );
     }
 
     protected function readString(RequestDataBag $data, string $key): string

@@ -18,6 +18,7 @@ use MuckiFacilityPlugin\Core\S3Providers;
 use MuckiFacilityPlugin\Exception\InvalidMirrorTargetException;
 use MuckiFacilityPlugin\Services\Content\BackupRepository as BackupRepositoryService;
 use MuckiFacilityPlugin\Services\Content\S3ConnectionRepository;
+use MuckiFacilityPlugin\Services\Remote\S3RepositoryUrl;
 
 /**
  * Validates the mirror target of a backup repository and detects overlapping targets.
@@ -89,7 +90,8 @@ class MirrorTargetValidator
     }
 
     /**
-     * Fail-closed: the mirror deletes remotely, so an unverifiable target counts as a collision.
+     * Fail-closed: the mirror deletes remotely, so an unverifiable target counts as a collision. Checks the mirror
+     * targets and the S3 repositories of all other repositories.
      *
      * @return ?string name of the colliding repository (also: another repository whose configured connection
      *                 cannot be loaded), null if the target is free
@@ -103,22 +105,78 @@ class MirrorTargetValidator
             throw new InvalidMirrorTargetException('Unknown S3 connection');
         }
         $endpoint = self::endpointKey($connection);
+        $prefix = S3RepositoryUrl::normalizePrefix($prefix);
 
         foreach ($this->backupRepositoryService->findMirrorConfigured($repositoryId) as $other) {
-            $otherConnection = $this->s3ConnectionRepository->getById((string) $other->getMirrorS3ConnectionId());
-            if ($otherConnection === null) {
-                return $other->getName();
+            $overlap = $this->collides(
+                $other->getName(),
+                (string) $other->getMirrorS3ConnectionId(),
+                (string) $other->getMirrorS3Bucket(),
+                (string) $other->getMirrorS3Prefix(),
+                $endpoint,
+                $bucket,
+                $prefix
+            );
+            if ($overlap !== null) {
+                return $overlap;
             }
-            if ($other->getMirrorS3Bucket() !== $bucket || self::endpointKey($otherConnection) !== $endpoint) {
-                continue;
-            }
-            $otherPrefix = (string) $other->getMirrorS3Prefix();
-            if (str_starts_with($otherPrefix, $prefix) || str_starts_with($prefix, $otherPrefix)) {
-                return $other->getName();
+        }
+        foreach ($this->backupRepositoryService->findRemoteS3Configured($repositoryId) as $other) {
+            $overlap = $this->collides(
+                $other->getName(),
+                (string) $other->getS3ConnectionId(),
+                (string) $other->getS3Bucket(),
+                $other->getRepositoryPath(),
+                $endpoint,
+                $bucket,
+                $prefix
+            );
+            if ($overlap !== null) {
+                return $overlap;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Overlap of an S3 repository target with mirror targets and other S3 repositories; same rules as
+     * findOverlap(): same endpoint and bucket and one prefix contains the other (the bucket root contains all).
+     *
+     * @throws InvalidMirrorTargetException if the connection cannot be loaded
+     */
+    public function findRemoteOverlap(string $repositoryId, string $connectionId, string $bucket, string $prefix): ?string
+    {
+        return $this->findOverlap($repositoryId, $connectionId, $bucket, $prefix);
+    }
+
+    /**
+     * @return ?string $otherName on collision (also for an unloadable connection), otherwise null
+     */
+    protected function collides(
+        string $otherName,
+        string $otherConnectionId,
+        string $otherBucket,
+        string $otherPrefix,
+        string $endpoint,
+        string $bucket,
+        string $prefix
+    ): ?string
+    {
+        $otherConnection = $this->s3ConnectionRepository->getById($otherConnectionId);
+        if ($otherConnection === null) {
+            return $otherName;
+        }
+        if ($otherBucket !== $bucket || self::endpointKey($otherConnection) !== $endpoint) {
+            return null;
+        }
+
+        // trailing slash: "shop" contains "shop/sub" but not "shopware"; '' is the bucket root and contains all
+        $own = $prefix === '' ? '' : $prefix . '/';
+        $theirs = S3RepositoryUrl::normalizePrefix($otherPrefix);
+        $theirs = $theirs === '' ? '' : $theirs . '/';
+
+        return str_starts_with($theirs, $own) || str_starts_with($own, $theirs) ? $otherName : null;
     }
 
     protected static function endpointKey(S3ConnectionEntity $connection): string

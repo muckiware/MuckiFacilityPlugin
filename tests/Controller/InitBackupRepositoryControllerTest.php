@@ -10,7 +10,16 @@ use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 use MuckiFacilityPlugin\Controller\InitBackupRepositoryController;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionEntity;
 use MuckiFacilityPlugin\Services\Content\BackupRepository as BackupRepositoryService;
+use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionEntity;
+use MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionEntity;
+use MuckiFacilityPlugin\Core\RepositoryLocation;
 use MuckiFacilityPlugin\Services\Content\DatabaseConnectionRepository;
+use MuckiFacilityPlugin\Services\Content\S3ConnectionRepository;
+use MuckiFacilityPlugin\Services\Content\SshConnectionRepository;
+use MuckiFacilityPlugin\Services\Mirror\MirrorTargetValidator;
+use MuckiFacilityPlugin\Services\Remote\RepositoryLocationValidator;
+use MuckiFacilityPlugin\Entity\BackupRepositorySettings;
+use MuckiRestic\Entity\Result\ResultEntity;
 
 /**
  * Only the database connection check: a non-existing connection id must fail before
@@ -33,7 +42,7 @@ class InitBackupRepositoryControllerTest extends TestCase
             ->with($connectionId)
             ->willReturn(null);
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         $this->expectException(\Exception::class);
         $this->expectExceptionMessage('Database connection not found');
@@ -54,7 +63,7 @@ class InitBackupRepositoryControllerTest extends TestCase
         $databaseConnectionRepository = $this->createMock(DatabaseConnectionRepository::class);
         $databaseConnectionRepository->method('getById')->willReturn(new DatabaseConnectionEntity());
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         $this->expectExceptionMessage('stop after input checks');
 
@@ -70,7 +79,7 @@ class InitBackupRepositoryControllerTest extends TestCase
         $databaseConnectionRepository = $this->createMock(DatabaseConnectionRepository::class);
         $databaseConnectionRepository->expects(static::never())->method('getById');
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         $this->expectExceptionMessage('stop after input checks');
 
@@ -87,7 +96,7 @@ class InitBackupRepositoryControllerTest extends TestCase
 
         $databaseConnectionRepository = $this->createMock(DatabaseConnectionRepository::class);
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         // AdminApiSource without the privilege: createDefaultContext() is a system context
         // whose isAllowed() is always true and would not exercise the check.
@@ -113,7 +122,7 @@ class InitBackupRepositoryControllerTest extends TestCase
 
         $databaseConnectionRepository = $this->createMock(DatabaseConnectionRepository::class);
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         $this->expectException(\Exception::class);
         $this->expectExceptionMessage('Invalid backup command configuration');
@@ -135,7 +144,7 @@ class InitBackupRepositoryControllerTest extends TestCase
 
         $databaseConnectionRepository = $this->createMock(DatabaseConnectionRepository::class);
 
-        $controller = new InitBackupRepositoryController($backupRepositoryService, $databaseConnectionRepository);
+        $controller = $this->controller($backupRepositoryService, $databaseConnectionRepository);
 
         $this->expectExceptionMessage('stop after input checks');
 
@@ -143,6 +152,205 @@ class InitBackupRepositoryControllerTest extends TestCase
             'preBackupCommandType' => 'batch',
             'preBackupCommand' => '/shop/files/private/mucki-facility/batch/nightly.sh',
         ]), $this->contextWithExecuteCommandsPrivilege());
+    }
+
+    private function controller(
+        BackupRepositoryService $service,
+        DatabaseConnectionRepository $databaseConnections,
+        ?SshConnectionRepository $ssh = null,
+        ?S3ConnectionRepository $s3 = null,
+        ?MirrorTargetValidator $mirrorValidator = null
+    ): InitBackupRepositoryController
+    {
+        return new InitBackupRepositoryController(
+            $service,
+            $databaseConnections,
+            new RepositoryLocationValidator(
+                $ssh ?? $this->createMock(SshConnectionRepository::class),
+                $s3 ?? $this->createMock(S3ConnectionRepository::class),
+                $mirrorValidator ?? $this->createMock(MirrorTargetValidator::class)
+            )
+        );
+    }
+
+    private function errorOf(\Symfony\Component\HttpFoundation\JsonResponse $response): array
+    {
+        static::assertSame(400, $response->getStatusCode());
+
+        return json_decode((string) $response->getContent(), true)['errors'][0];
+    }
+
+    private function sshWithHostKey(string $hostKey): SshConnectionRepository
+    {
+        $connection = new SshConnectionEntity();
+        $connection->setHostKey($hostKey);
+        $ssh = $this->createMock(SshConnectionRepository::class);
+        $ssh->method('getById')->willReturn($connection);
+
+        return $ssh;
+    }
+
+    private function nothingHappens(): BackupRepositoryService
+    {
+        $service = $this->createMock(BackupRepositoryService::class);
+        $service->expects(static::never())->method('prepareStoredPassword');
+        $service->expects(static::never())->method('initRepository');
+        $service->expects(static::never())->method('createBackupRepository');
+
+        return $service;
+    }
+
+    public function testSftpWithoutConnectionIsRejected(): void
+    {
+        $response = $this->controller($this->nothingHappens(), $this->createMock(DatabaseConnectionRepository::class))
+            ->initRepository($this->input(['locationType' => 'sftp', 'repositoryPath' => '/srv/restic']), Context::createDefaultContext());
+
+        static::assertSame('MUWA_INVALID_REPOSITORY_LOCATION', $this->errorOf($response)['code']);
+    }
+
+    public function testSftpWithUnconfirmedHostKeyIsRejected(): void
+    {
+        $response = $this->controller(
+            $this->nothingHappens(),
+            $this->createMock(DatabaseConnectionRepository::class),
+            $this->sshWithHostKey('  ')
+        )->initRepository($this->input([
+            'locationType' => 'sftp',
+            'sshConnectionId' => Uuid::randomHex(),
+            'repositoryPath' => '/srv/restic',
+        ]), Context::createDefaultContext());
+
+        $error = $this->errorOf($response);
+        static::assertSame('MUWA_INVALID_REPOSITORY_LOCATION', $error['code']);
+        static::assertStringContainsString('host key', $error['detail']);
+    }
+
+    public function testUnknownLocationTypeIsRejected(): void
+    {
+        $response = $this->controller($this->nothingHappens(), $this->createMock(DatabaseConnectionRepository::class))
+            ->initRepository($this->input(['locationType' => 'ftp']), Context::createDefaultContext());
+
+        static::assertSame('MUWA_INVALID_REPOSITORY_LOCATION', $this->errorOf($response)['code']);
+    }
+
+    public function testSftpInitWritesLocationAndSkipsLocalPathChecks(): void
+    {
+        $sshId = Uuid::randomHex();
+        $service = $this->createMock(BackupRepositoryService::class);
+        $service->method('prepareStoredPassword')->willReturn('stored');
+        $service->expects(static::once())->method('initRepository')->with(static::callback(
+            static function (BackupRepositorySettings $s) use ($sshId): bool {
+                return $s->getLocation() === RepositoryLocation::SFTP
+                    && $s->getSshConnectionId() === $sshId
+                    && $s->getS3ConnectionId() === null
+                    && $s->getRepositoryPath() === '/srv/restic';
+            }
+        ))->willReturn(new ResultEntity());
+        $service->expects(static::once())->method('createBackupRepository');
+
+        // repository path equals restore path: only a problem for local repositories
+        $response = $this->controller($service, $this->createMock(DatabaseConnectionRepository::class), $this->sshWithHostKey('host ssh-ed25519 AAAA'))
+            ->initRepository($this->input([
+                'locationType' => 'sftp',
+                'sshConnectionId' => $sshId,
+                'repositoryPath' => '/srv/restic',
+                'restorePath' => '/srv/restic',
+            ]), Context::createDefaultContext());
+
+        static::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testS3InitStoresRootPathWhenPathIsMissing(): void
+    {
+        $s3Id = Uuid::randomHex();
+        $s3 = $this->createMock(S3ConnectionRepository::class);
+        $s3->method('getById')->willReturn(new S3ConnectionEntity());
+        $mirror = $this->createMock(MirrorTargetValidator::class);
+        $mirror->method('findRemoteOverlap')->willReturn(null);
+
+        $service = $this->createMock(BackupRepositoryService::class);
+        $service->method('prepareStoredPassword')->willReturn('stored');
+        $service->expects(static::once())->method('initRepository')->with(static::callback(
+            static function (BackupRepositorySettings $s) use ($s3Id): bool {
+                return $s->getLocation() === RepositoryLocation::S3
+                    && $s->getS3ConnectionId() === $s3Id
+                    && $s->getS3Bucket() === 'muwa-bucket'
+                    && $s->getSshConnectionId() === null
+                    && $s->getRepositoryPath() === '/';
+            }
+        ))->willReturn(new ResultEntity());
+        $service->expects(static::once())->method('createBackupRepository');
+
+        $response = $this->controller($service, $this->createMock(DatabaseConnectionRepository::class), null, $s3, $mirror)
+            ->initRepository($this->input([
+                'locationType' => 's3',
+                's3ConnectionId' => $s3Id,
+                's3Bucket' => 'muwa-bucket',
+                'repositoryPath' => null,
+            ]), Context::createDefaultContext());
+
+        static::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testS3WithInvalidBucketIsRejected(): void
+    {
+        $s3 = $this->createMock(S3ConnectionRepository::class);
+        $s3->method('getById')->willReturn(new S3ConnectionEntity());
+
+        $response = $this->controller($this->nothingHappens(), $this->createMock(DatabaseConnectionRepository::class), null, $s3)
+            ->initRepository($this->input([
+                'locationType' => 's3',
+                's3ConnectionId' => Uuid::randomHex(),
+                's3Bucket' => 'Bad_Bucket',
+            ]), Context::createDefaultContext());
+
+        static::assertSame('MUWA_INVALID_REPOSITORY_LOCATION', $this->errorOf($response)['code']);
+    }
+
+    public function testS3OverlapIsRejectedWithRepositoryName(): void
+    {
+        $s3 = $this->createMock(S3ConnectionRepository::class);
+        $s3->method('getById')->willReturn(new S3ConnectionEntity());
+        $mirror = $this->createMock(MirrorTargetValidator::class);
+        $mirror->expects(static::once())->method('findRemoteOverlap')
+            ->with(static::anything(), static::anything(), 'muwa-bucket', 'shop/db')
+            ->willReturn('Other repo');
+
+        $response = $this->controller($this->nothingHappens(), $this->createMock(DatabaseConnectionRepository::class), null, $s3, $mirror)
+            ->initRepository($this->input([
+                'locationType' => 's3',
+                's3ConnectionId' => Uuid::randomHex(),
+                's3Bucket' => 'muwa-bucket',
+                'repositoryPath' => '//shop//db/',
+            ]), Context::createDefaultContext());
+
+        $error = $this->errorOf($response);
+        static::assertSame('MUWA_REMOTE_TARGET_OVERLAP', $error['code']);
+        static::assertSame('Other repo', $error['meta']['repositoryName']);
+    }
+
+    public function testLocalInitIsUnchanged(): void
+    {
+        $service = $this->createMock(BackupRepositoryService::class);
+        $service->method('prepareStoredPassword')->willReturn('stored');
+        $service->expects(static::once())->method('initRepository')->with(static::callback(
+            static fn (BackupRepositorySettings $s): bool => $s->getLocation() === RepositoryLocation::LOCAL
+                && $s->getRepositoryPath() === '/var/backup/repo'
+        ))->willReturn(new ResultEntity());
+        $service->expects(static::once())->method('createBackupRepository');
+
+        $response = $this->controller($service, $this->createMock(DatabaseConnectionRepository::class))
+            ->initRepository($this->input([]), Context::createDefaultContext());
+
+        static::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testLocalPathEqualToRestorePathStillFails(): void
+    {
+        $this->expectExceptionMessage('Repository path and restore path must be different');
+
+        $this->controller($this->nothingHappens(), $this->createMock(DatabaseConnectionRepository::class))
+            ->initRepository($this->input(['restorePath' => '/var/backup/repo']), Context::createDefaultContext());
     }
 
     private function contextWithExecuteCommandsPrivilege(): Context

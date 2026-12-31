@@ -17,6 +17,7 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_backup_run:read',
                 'muwa_database_connection:read',
                 'muwa_s3_connection:read',
+                'muwa_ssh_connection:read',
             ],
             dependencies: [],
         },
@@ -31,6 +32,7 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_backup_repository_stats:delete',
                 'muwa_database_connection:update',
                 'muwa_s3_connection:update',
+                'muwa_ssh_connection:update',
             ],
             dependencies: [
                 'muwa_backup_repository.viewer',
@@ -41,6 +43,7 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_backup_repository:create',
                 'muwa_database_connection:create',
                 'muwa_s3_connection:create',
+                'muwa_ssh_connection:create',
             ],
             dependencies: [
                 'muwa_backup_repository.viewer',
@@ -52,6 +55,7 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_backup_repository:delete',
                 'muwa_database_connection:delete',
                 'muwa_s3_connection:delete',
+                'muwa_ssh_connection:delete',
             ],
             dependencies: [
                 'muwa_backup_repository.viewer',

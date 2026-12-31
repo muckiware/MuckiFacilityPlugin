@@ -55,6 +55,13 @@ class BackupRepositoryMirrorController extends AbstractController
             throw new NotFoundHttpException('Backup repository not found');
         }
 
+        if ($this->backupRepositoryService->isRemoteRepository($backupRepositoryId)) {
+            return $this->error(
+                'MUWA_INVALID_MIRROR_TARGET',
+                'Mirroring is only possible for local repositories'
+            );
+        }
+
         try {
             $payload = $this->mirrorTargetValidator->assertValid($data->all());
         } catch (InvalidMirrorTargetException $exception) {

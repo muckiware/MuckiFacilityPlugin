@@ -21,6 +21,7 @@ use MuckiFacilityPlugin\Controller\InitBackupRepositoryController;
 use MuckiFacilityPlugin\Controller\ManageController;
 use MuckiFacilityPlugin\Controller\ResticController;
 use MuckiFacilityPlugin\Controller\S3ConnectionController;
+use MuckiFacilityPlugin\Controller\SshConnectionController;
 use MuckiFacilityPlugin\Controller\RestoreDirectoryController;
 use MuckiFacilityPlugin\Controller\RestoreSnapshotController;
 use MuckiFacilityPlugin\Controller\ScheduleController;
@@ -170,6 +171,21 @@ class RouteAclTest extends TestCase
                 S3ConnectionController::class,
                 'testConnection',
                 ['muwa_s3_connection:update'],
+            ],
+            'SSH connection save' => [
+                SshConnectionController::class,
+                'save',
+                ['muwa_ssh_connection:update'],
+            ],
+            'SSH connection scan host key' => [
+                SshConnectionController::class,
+                'scanHostKey',
+                ['muwa_ssh_connection:update'],
+            ],
+            'SSH connection test' => [
+                SshConnectionController::class,
+                'testConnection',
+                ['muwa_ssh_connection:update'],
             ],
             'restic info' => [
                 ResticController::class,

@@ -16,6 +16,7 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepository
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
 use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionDefinition;
+use MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
@@ -54,7 +55,7 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         $dropPluginTables->setAccessible(true);
         $dropPluginTables->invoke($plugin);
 
-        self::assertCount(10, $executedStatements);
+        self::assertCount(11, $executedStatements);
 
         $expectedOrder = [
             Migration1794744000::TABLE,
@@ -67,6 +68,7 @@ class MuckiFacilityPluginUninstallTest extends TestCase
             BackupRepositoryDefinition::ENTITY_NAME,
             DatabaseConnectionDefinition::ENTITY_NAME,
             S3ConnectionDefinition::ENTITY_NAME,
+            SshConnectionDefinition::ENTITY_NAME,
         ];
 
         foreach ($expectedOrder as $index => $tableName) {
@@ -79,9 +81,9 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         }
 
         self::assertStringContainsString(
-            '`'.S3ConnectionDefinition::ENTITY_NAME.'`',
+            '`'.SshConnectionDefinition::ENTITY_NAME.'`',
             $executedStatements[array_key_last($executedStatements)],
-            'muwa_s3_connection must be dropped last — muwa_backup_repository has a foreign key on it'
+            'connection tables must be dropped after muwa_backup_repository (foreign keys)'
         );
     }
 
@@ -120,7 +122,7 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         self::assertStringContainsString('DELETE FROM `mail_template_type`', $statements[2][0]);
         self::assertSame($mailTemplateTypes, $statements[2][1]['names']);
         self::assertStringContainsString('DROP TABLE IF EXISTS', $statements[3][0]);
-        self::assertCount(13, $statements);
+        self::assertCount(14, $statements);
     }
 
     public function testUninstallWithKeepUserDataLeavesFlowsAndMailTemplates(): void
@@ -199,6 +201,10 @@ class MuckiFacilityPluginUninstallTest extends TestCase
         );
         self::assertLessThan(
             array_search('muwa_s3_connection', $dropped, true),
+            array_search('muwa_backup_repository', $dropped, true)
+        );
+        self::assertLessThan(
+            array_search('muwa_ssh_connection', $dropped, true),
             array_search('muwa_backup_repository', $dropped, true)
         );
     }

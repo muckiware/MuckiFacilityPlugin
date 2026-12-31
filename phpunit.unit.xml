@@ -45,8 +45,10 @@
             <file>tests/Administration/DatabaseConnectionAdministrationTest.php</file>
             <file>tests/Administration/FlowEventSnippetAdministrationTest.php</file>
             <file>tests/Administration/S3ConnectionAdministrationTest.php</file>
+            <file>tests/Administration/SshConnectionAdministrationTest.php</file>
             <file>tests/Administration/RepositoryMirrorAdministrationTest.php</file>
             <file>tests/Administration/RepositoryTakeoverAdministrationTest.php</file>
+            <file>tests/Administration/RemoteRepositoryLocationAdministrationTest.php</file>
             <file>tests/Administration/S3MirrorDashboardWidgetAdministrationTest.php</file>
             <file>tests/Administration/BackupDurationAdministrationTest.php</file>
             <file>tests/Administration/NextScheduledBackupAdministrationTest.php</file>
@@ -78,8 +80,18 @@
             <file>tests/Core/MysqlDumpOptionTest.php</file>
             <file>tests/Entity/DumpReportTest.php</file>
             <file>tests/Core/S3ProvidersTest.php</file>
+            <file>tests/Core/RepositoryLocationTest.php</file>
+            <file>tests/Core/Content/SshConnectionDefinitionTest.php</file>
             <file>tests/Core/CheckStatusTest.php</file>
             <file>tests/Services/Content/S3SecretResolverTest.php</file>
+            <file>tests/Services/Content/SshKeyResolverTest.php</file>
+            <file>tests/Services/Content/SshConnectionRepositoryTest.php</file>
+            <file>tests/Services/Remote/RemoteCredentialFilesTest.php</file>
+            <file>tests/Services/Remote/RepositoryLocationConfiguratorTest.php</file>
+            <file>tests/Services/Remote/S3RepositoryUrlTest.php</file>
+            <file>tests/Services/RestoreSnapshotTest.php</file>
+            <file>tests/Services/Content/BackupRepositoryInitTest.php</file>
+            <file>tests/Services/Content/BackupRepositoryFindByLocationTest.php</file>
             <file>tests/Services/Content/S3ConnectionRepositoryTest.php</file>
             <file>tests/Services/Mirror/S3ClientFactoryTest.php</file>
             <file>tests/Services/Mirror/ErrorSanitizerTest.php</file>
@@ -94,6 +106,7 @@
             <file>tests/Subscriber/RepositoryUploadBusinessEventSubscriberTest.php</file>
             <file>tests/Services/Mirror/LocalRepositoryScannerTest.php</file>
             <file>tests/Controller/S3ConnectionControllerTest.php</file>
+            <file>tests/Controller/SshConnectionControllerTest.php</file>
             <file>tests/Controller/BackupRepositoryMirrorControllerTest.php</file>
             <file>tests/Services/Mirror/MirrorTargetValidatorTest.php</file>
             <file>tests/Services/Content/BackupRepositoryChecksTest.php</file>

@@ -204,7 +204,11 @@
       "process-success-title": "Backup process started",
       "process-success-message": "The backup process has been started successfully.",
       "repositoryInactive": "The repository is inactive. Activate it and save the configuration to start a backup.",
-      "backupPaths": "Backup paths"
+      "backupPaths": "Backup paths",
+      "errors": {
+        "MUWA_INVALID_REPOSITORY_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”."
+      }
     },
     "backupPaths": {
       "deletePathLabel": "Delete path"
@@ -420,6 +424,7 @@
       "successMessage": "{count} snapshots taken over. Please complete the configuration.",
       "errors": {
         "MUWA_TAKEOVER_INVALID_INPUT": "Path or password is invalid.",
+        "MUWA_TAKEOVER_INVALID_LOCATION": "The storage location is invalid. Please check connection, bucket and path.",
         "MUWA_TAKEOVER_INVALID_RESTORE_PATH": "The restore path is empty or not allowed. It must not overlap with the repository or dump path and must not be a project or system folder.",
         "MUWA_TAKEOVER_PATH_NOT_FOUND": "The path does not exist or is not readable.",
         "MUWA_TAKEOVER_NOT_A_REPOSITORY": "There is no restic repository at this path.",
@@ -429,6 +434,8 @@
         "MUWA_TAKEOVER_ACCESS_FAILED": "Access to the repository failed: {detail}",
         "MUWA_TAKEOVER_SAVE_FAILED": "The repository could not be saved.",
         "MUWA_TAKEOVER_IMPORT_FAILED": "The snapshots could not be taken over. Nothing was saved.",
+        "MUWA_TAKEOVER_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
+        "MUWA_REMOTE_TARGET_OVERLAP": "This target overlaps with the repository “{repositoryName}”.",
         "unknown": "The takeover failed."
       },
       "suggestions": {
@@ -519,6 +526,72 @@
         "bytesUploaded": "Data volume",
         "message": "Message"
       }
+    },
+    "sshConnection": {
+      "tabLabel": "SSH connections",
+      "createButton": "Add connection",
+      "cardTitle": "SSH connection",
+      "keyCardTitle": "Authentication",
+      "nameLabel": "Name",
+      "hostLabel": "Host",
+      "portLabel": "Port",
+      "usernameLabel": "User",
+      "keySourceLabel": "Private key source",
+      "keySources": {
+        "encrypted": "Stored encrypted",
+        "env": "Environment variable",
+        "file": "File"
+      },
+      "keyValueLabels": {
+        "encrypted": "Private key",
+        "env": "Name of the environment variable",
+        "file": "Path to the file containing the private key"
+      },
+      "keyKeepPlaceholder": "Stored – leave empty to keep the stored key",
+      "keyStoredHint": "A private key is stored. It is never shown again; leave the field empty to keep it.",
+      "keySourceHelpText": "<b>Stored encrypted:</b> paste the private key (OpenSSH format, without passphrase); it is stored encrypted in the database.<br><b>Environment variable:</b> name of a variable starting with <code>MUWA_SSH_</code> that contains the key.<br><b>File:</b> path to a file inside <code>&lt;project dir&gt;/var/secrets/</code>.<br>The private key is never returned to the administration. It must be entered again when host, port, user or source change.",
+      "hostKeyCardTitle": "Host key",
+      "hostKeyNone": "No host key confirmed yet. Fetch and confirm the host key before testing the connection.",
+      "hostKeyConfirmed": "Confirmed host key: {fingerprint}",
+      "hostKeyScanButton": "Fetch host key",
+      "hostKeyModalTitle": "Confirm host key",
+      "hostKeyModalIntro": "The server offers the following host keys. Compare the fingerprints with the ones from your hosting provider and confirm only if they match.",
+      "hostKeyConfirmButton": "Confirm",
+      "hostKeyPending": "Host key confirmed – save the connection to store it.",
+      "hostKeyScanError": "Host key could not be fetched",
+      "hostKeyScanEmpty": "The server did not return a host key.",
+      "testButton": "Test connection",
+      "testSuccessTitle": "Connection successful",
+      "testSuccessMessage": "The SSH server can be reached and accepts the key.",
+      "testErrorTitle": "Connection failed",
+      "testMismatchMessage": "The host key of the server differs from the confirmed one. Possible attack or changed server – fetch and confirm the host key again only if you expect this.",
+      "saveButton": "Save",
+      "saveSuccess": "The SSH connection has been saved.",
+      "saveError": "The SSH connection could not be saved",
+      "deleteSuccess": "The SSH connection has been deleted.",
+      "deleteInUse": "The connection is still used by these backup configurations and cannot be deleted: {names}",
+      "emptyState": "No SSH connections available.",
+      "selectLabel": "SSH connection",
+      "selectPlaceholder": "Select a connection"
+    },
+    "location": {
+      "label": "Storage location",
+      "local": "Local (this server)",
+      "sftp": "SSH/SFTP server",
+      "s3": "S3 bucket",
+      "listLocal": "Local",
+      "listSsh": "SSH · {host}",
+      "listS3": "S3 · {bucket}",
+      "columnLabel": "Location",
+      "sshConnectionLabel": "SSH connection",
+      "s3ConnectionLabel": "S3 connection",
+      "s3BucketLabel": "Bucket",
+      "remotePathSftpLabel": "Path on the SSH server",
+      "remotePathS3Label": "Prefix in the bucket (optional)",
+      "remotePathSftpDescription": "Absolute path of the restic repository on the SSH server. It is not looked up on this server, so the folder browser is not available here.",
+      "remotePathS3Description": "Folder inside the bucket that holds the restic repository. Leave empty to use the bucket root.",
+      "readOnlyHint": "The storage location cannot be changed after creation.",
+      "mirrorNotAvailable": "S3 mirroring is only available for local repositories."
     }
   },
   "sw-privileges": {

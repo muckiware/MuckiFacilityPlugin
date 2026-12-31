@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+### [0.15.0]
+### Added
+- External repository locations: a repository can now live on another server via SSH (restic backend
+  `sftp`) or in an S3 compatible bucket, chosen on the create page as **Local**, **SSH** or **S3**. restic
+  writes directly to the location; backup, schedule, check, snapshots, forget/prune, restore, statistics,
+  result mails, dashboard cards and the `muckiware:*` commands work for all locations. New columns
+  `muwa_backup_repository.location_type` (`local` | `sftp` | `s3`, existing repositories become `local`),
+  `ssh_connection_id`, `s3_connection_id` and `s3_bucket` (`Migration1798303600`).
+- New tab **SSH connections** (entity `muwa_ssh_connection`, `Migration1798300000`, ACL
+  `muwa_ssh_connection:*`): host, port, user and private key (sources `encrypted`, `env` with prefix
+  `MUWA_SSH_`, `file` below `var/secrets/`). The host key is fetched, shown with its SHA256 fingerprint and
+  stored only after confirmation; every run checks it strictly. Routes
+  `/api/_action/muwa/ssh-connection/save|scan-host-key|test`.
+- "Take over existing repository" also for SSH and S3 repositories, e.g. to reconnect the off-site copy after
+  setting up a shop again.
+- Repository list and dashboard card show the location (e.g. "SSH · nas").
+### Changed
+- Requires `muckiware/restic` ^1.9 (known_hosts and stats mode for SFTP).
+- Every restic call runs through `Services\Remote\RepositoryLocationConfigurator`. Private key and
+  known_hosts line exist only during one restic call (`var/muwa-remote/`, 0700/0600) and are masked, like
+  the repository password and the S3 secret, in errors, run history, result mails and notifications.
+- The S3 mirror stays available for local repositories only; the API and `muckiware:repository:upload`
+  reject external repositories. An S3 repository must not overlap with another S3 repository or a mirror
+  target, in both directions (`MUWA_REMOTE_TARGET_OVERLAP`, `MUWA_TAKEOVER_TARGET_OVERLAP`).
+- Repository statistics of external repositories come from `restic stats --mode raw-data` instead of the file
+  system.
+### Known limitations
+- SSH keys must not have a passphrase (they are still stored encrypted). No password login, no ssh-agent.
+- No IPv6 addresses as SSH host.
+- The location of an existing repository cannot be changed.
+
 ### [0.14.0]
 ### Added
 - Two Flow Builder triggers for backups that differ strongly from the previous one (#56):

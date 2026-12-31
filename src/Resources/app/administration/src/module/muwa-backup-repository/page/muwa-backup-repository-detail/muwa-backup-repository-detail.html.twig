@@ -199,6 +199,30 @@
                             </option>
                         </sw-select-field>
 
+                        {% block muwa_backup_repository_detail_location %}
+                            <sw-text-field
+                                v-if="isV6600"
+                                :label="$t('muwa-backup-repository.location.label')"
+                                :value="locationLabel"
+                                :disabled="true"
+                            >
+                            </sw-text-field>
+                            <sw-text-field
+                                v-if="isV6600 && backupRepository.locationType === 's3' && backupRepository.s3Connection"
+                                :label="$t('muwa-backup-repository.location.s3ConnectionLabel')"
+                                :value="backupRepository.s3Connection.name"
+                                :disabled="true"
+                            >
+                            </sw-text-field>
+                            <sw-text-field
+                                v-if="isV6600 && backupRepository.locationType === 'sftp' && backupRepository.sshConnection"
+                                :label="$t('muwa-backup-repository.location.sshConnectionLabel')"
+                                :value="backupRepository.sshConnection.name"
+                                :disabled="true"
+                            >
+                            </sw-text-field>
+                        {% endblock %}
+
                         <sw-text-field
                             v-if="isV6600"
                             :label="$tc('muwa-backup-repository.detail.repositoryPathLabel')"
@@ -236,6 +260,7 @@
                             check-dump-path
                             :repository-path="backupRepository.repositoryPath"
                             :restore-path="backupRepository.restorePath"
+                            :location-type="backupRepository.locationType"
                         />
 
                         <muwa-database-connection-select
@@ -264,9 +289,16 @@
 
                     </sw-card>
 
+                    <sw-alert
+                        v-if="backupRepository && tab === 'backupRepositoryConfig' && !isLocalRepository"
+                        variant="info"
+                    >
+                        {{ $t('muwa-backup-repository.location.mirrorNotAvailable') }}
+                    </sw-alert>
+
                     <sw-card
                         positionIdentifier="muwaBackupRepositoryMirror"
-                        v-if="backupRepository && tab === 'backupRepositoryConfig'"
+                        v-if="backupRepository && tab === 'backupRepositoryConfig' && isLocalRepository"
                         :title="$tc('muwa-backup-repository.mirror.cardTitle')"
                     >
                         <muwa-s3-connection-select

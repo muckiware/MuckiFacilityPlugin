@@ -28,6 +28,7 @@ use MuckiFacilityPlugin\Core\Content\BackupRepository\Snapshots\BackupRepository
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupRepository\Uploads\BackupRepositoryUploadsDefinition;
 use MuckiFacilityPlugin\Core\Content\S3Connection\S3ConnectionDefinition;
+use MuckiFacilityPlugin\Core\Content\SshConnection\SshConnectionDefinition;
 use MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleDefinition;
 use MuckiFacilityPlugin\Core\Content\DatabaseConnection\DatabaseConnectionDefinition;
 use MuckiFacilityPlugin\Migration\Migration1794744000;
@@ -116,6 +117,7 @@ class MuckiFacilityPlugin extends Plugin
             BackupRepositoryDefinition::ENTITY_NAME,
             DatabaseConnectionDefinition::ENTITY_NAME,
             S3ConnectionDefinition::ENTITY_NAME,
+            SshConnectionDefinition::ENTITY_NAME,
         ] as $tableName) {
             $connection->executeStatement('DROP TABLE IF EXISTS `'.$tableName.'`');
         }

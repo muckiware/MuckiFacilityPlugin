@@ -52,10 +52,7 @@ class BackupPathSuggestions
                 return $this->failure('Repository not found.');
             }
 
-            $snapshots = $this->manageRepository->readSnapshots(
-                $repository->getRepositoryPath(),
-                $repository->getRepositoryPassword()
-            );
+            $snapshots = $this->manageRepository->readRepositorySnapshots($repository);
         } catch (\Throwable $exception) {
             // Message is deliberately not logged or returned: it could carry restic output.
             $this->logger->error('Backup path suggestions: repository could not be read', [
@@ -170,7 +167,7 @@ class BackupPathSuggestions
             $dumpFolder = $this->settings->getBackupPath(
                 false,
                 $this->readProperty($repository, 'dbDumpPath'),
-                $this->readProperty($repository, 'repositoryPath'),
+                $this->readLocalRepositoryPath($repository),
                 $this->readProperty($repository, 'restorePath')
             );
         } catch (\Throwable $exception) {
@@ -183,6 +180,19 @@ class BackupPathSuggestions
         }
 
         return [$this->trimTrailingSlash($dumpFolder) => true];
+    }
+
+    /**
+     * Remote repositories (SFTP/S3) have no local folder to protect: null, like an unset path.
+     */
+    protected function readLocalRepositoryPath(BackupRepositoryEntity $repository): ?string
+    {
+        $locationType = $this->readProperty($repository, 'locationType');
+        if ($locationType !== null && $locationType !== '' && $locationType !== 'local') {
+            return null;
+        }
+
+        return $this->readProperty($repository, 'repositoryPath');
     }
 
     /**

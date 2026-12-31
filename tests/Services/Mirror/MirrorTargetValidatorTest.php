@@ -25,6 +25,9 @@ final class MirrorTargetValidatorTest extends TestCase
     /** @var list<BackupRepositoryEntity> */
     private array $others = [];
 
+    /** @var list<BackupRepositoryEntity> */
+    private array $remotes = [];
+
     protected function setUp(): void
     {
         $this->connections = [
@@ -32,6 +35,7 @@ final class MirrorTargetValidatorTest extends TestCase
             self::CONN_B => $this->connection(self::CONN_B, 'minio', 'https://s3.example.com', null),
         ];
         $this->others = [];
+        $this->remotes = [];
     }
 
     private function connection(string $id, string $provider, ?string $endpoint, ?string $region): S3ConnectionEntity
@@ -67,6 +71,13 @@ final class MirrorTargetValidatorTest extends TestCase
             function (string $excludeId): array {
                 self::assertSame(self::CURRENT, $excludeId);
                 return $this->others;
+            }
+        );
+
+        $repo->method('findRemoteS3Configured')->willReturnCallback(
+            function (string $excludeId): array {
+                self::assertSame(self::CURRENT, $excludeId);
+                return $this->remotes;
             }
         );
 
@@ -166,6 +177,86 @@ final class MirrorTargetValidatorTest extends TestCase
             ['shop/', 'shopware/', false],
             ['shopware/', 'shop/', false],
         ];
+    }
+
+    private function remote(string $connectionId, string $bucket, string $path): BackupRepositoryEntity
+    {
+        $r = new BackupRepositoryEntity();
+        $r->setId(self::OTHER);
+        $r->setName('S3 repo');
+        $r->setLocationType('s3');
+        $r->setS3ConnectionId($connectionId);
+        $r->setS3Bucket($bucket);
+        $r->setRepositoryPath($path);
+
+        return $r;
+    }
+
+    /**
+     * Review Focus 3: one normalized prefix form for mirror targets and S3 repositories.
+     */
+    #[DataProvider('bucketRootPrefixes')]
+    public function testBucketRootOverlapsEveryMirrorPrefix(string $remotePrefix, bool $overlaps): void
+    {
+        $this->others = [$this->other(self::CONN_A, 'bucket', 'shop/')];
+
+        $result = $this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_A, 'bucket', $remotePrefix);
+
+        self::assertSame($overlaps ? 'Other repo' : null, $result);
+    }
+
+    public static function bucketRootPrefixes(): array
+    {
+        return [
+            'empty' => ['', true],
+            'slash' => ['/', true],
+            'same' => ['shop', true],
+            'same with slashes' => ['/shop/', true],
+            'collapsed slashes' => ['//shop//', true],
+            'below' => ['shop/sub', true],
+            'sibling with common start' => ['shopware', false],
+            'other' => ['other', false],
+        ];
+    }
+
+    public function testRemotePrefixAbovePrefixOfMirrorOverlaps(): void
+    {
+        $this->others = [$this->other(self::CONN_A, 'bucket', 'shop/sub/')];
+
+        self::assertSame('Other repo', $this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_A, 'bucket', 'shop'));
+    }
+
+    public function testRemoteOverlapOtherBucketOrEndpointIsFree(): void
+    {
+        $this->connections[self::CONN_B] = $this->connection(self::CONN_B, 'minio', 'https://other.example.com', null);
+        $this->others = [$this->other(self::CONN_A, 'bucket', '')];
+
+        self::assertNull($this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_A, 'other-bucket', ''));
+        self::assertNull($this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_B, 'bucket', ''));
+    }
+
+    public function testMirrorTargetOverExistingS3RepositoryOverlaps(): void
+    {
+        $this->remotes = [$this->remote(self::CONN_A, 'bucket', '/repos/shop')];
+
+        self::assertSame('S3 repo', $this->validator()->findOverlap(self::CURRENT, self::CONN_B, 'bucket', 'repos/shop/mirror/'));
+        self::assertSame('S3 repo', $this->validator()->findOverlap(self::CURRENT, self::CONN_B, 'bucket', ''));
+        self::assertNull($this->validator()->findOverlap(self::CURRENT, self::CONN_B, 'bucket', 'repos/shopware/'));
+        self::assertNull($this->validator()->findOverlap(self::CURRENT, self::CONN_B, 'elsewhere', ''));
+    }
+
+    public function testRemoteRepositoryAtBucketRootCollidesWithAnotherS3Repository(): void
+    {
+        $this->remotes = [$this->remote(self::CONN_A, 'bucket', '/')];
+
+        self::assertSame('S3 repo', $this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_A, 'bucket', 'any/thing'));
+    }
+
+    public function testS3RepositoryWithUnloadableConnectionIsACollision(): void
+    {
+        $this->remotes = [$this->remote('dddddddddddddddddddddddddddddddd', 'bucket', '/')];
+
+        self::assertSame('S3 repo', $this->validator()->findRemoteOverlap(self::CURRENT, self::CONN_A, 'other-bucket', ''));
     }
 
     public function testDifferentBucketDoesNotOverlap(): void

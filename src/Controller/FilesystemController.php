@@ -81,7 +81,8 @@ class FilesystemController extends AbstractController
             return new JsonResponse($this->directoryBrowser->checkDumpPath(
                 $this->getString($data, 'dbDumpPath'),
                 $this->getString($data, 'repositoryPath'),
-                $this->getString($data, 'restorePath')
+                $this->getString($data, 'restorePath'),
+                $this->getString($data, 'locationType')
             ));
         } catch (InvalidBrowsePathException $exception) {
             return $this->invalidPathResponse($exception);
